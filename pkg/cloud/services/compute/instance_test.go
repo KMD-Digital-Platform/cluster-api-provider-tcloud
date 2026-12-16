@@ -386,7 +386,7 @@ func TestService_ReconcileInstance(t *testing.T) {
 		computeRecorder.WithMicroversion(clients.NovaTagging).Return(computeClient, nil)
 		computeRecorder.CreateServer(gomock.Any(), gomock.Any()).DoAndReturn(func(createOpts servers.CreateOptsBuilder, schedulerHintOpts servers.SchedulerHintOptsBuilder) (*servers.Server, error) {
 			createOptsMap, _ := createOpts.ToServerCreateMap()
-			expectedCreateOptsMap, _ := expectedCreateOpts.ToServerCreateMap()
+			expectedCreateOptsMap, _ := omitEmptyServerFields{expectedCreateOpts}.ToServerCreateMap()
 			g.Expect(createOptsMap).To(Equal(expectedCreateOptsMap), cmp.Diff(createOptsMap, expectedCreateOptsMap))
 
 			schedulerHintOptsMap, _ := schedulerHintOpts.ToSchedulerHintsMap()

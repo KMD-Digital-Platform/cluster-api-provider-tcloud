@@ -80,18 +80,7 @@ func (s *Service) createInstanceImpl(eventObject runtime.Object, instanceSpec *I
 		return nil, err
 	}
 
-	var serverCreateOpts servers.CreateOptsBuilder = servers.CreateOpts{
-		Name:             instanceSpec.Name,
-		ImageRef:         serverImageRef,
-		FlavorRef:        instanceSpec.FlavorID,
-		AvailabilityZone: instanceSpec.FailureDomain,
-		Networks:         portList,
-		UserData:         []byte(instanceSpec.UserData),
-		Tags:             instanceSpec.Tags,
-		Metadata:         instanceSpec.Metadata,
-		ConfigDrive:      &instanceSpec.ConfigDrive,
-		BlockDevice:      blockDevices,
-	}
+	serverCreateOpts := newServerCreateOpts(instanceSpec, serverImageRef, portList, blockDevices)
 
 	schedulerAdditionalProperties := make(map[string]interface{})
 
@@ -145,6 +134,43 @@ func (s *Service) createInstanceImpl(eventObject runtime.Object, instanceSpec *I
 
 	record.Eventf(eventObject, "SuccessfulCreateServer", "Created server %s with id %s", server.Name, server.ID)
 	return &InstanceStatus{server, s.scope.Logger()}, nil
+}
+
+type omitEmptyServerFields struct {
+	servers.CreateOptsBuilder
+}
+
+func (o omitEmptyServerFields) ToServerCreateMap() (map[string]any, error) {
+	body, err := o.CreateOptsBuilder.ToServerCreateMap()
+	if err != nil {
+		return nil, err
+	}
+	server, ok := body["server"].(map[string]any)
+	if !ok {
+		return body, nil
+	}
+	if v, ok := server["imageRef"].(string); ok && v == "" {
+		delete(server, "imageRef")
+	}
+	if v, ok := server["config_drive"].(bool); ok && !v {
+		delete(server, "config_drive")
+	}
+	return body, nil
+}
+
+func newServerCreateOpts(instanceSpec *InstanceSpec, imageRef string, networks []servers.Network, blockDevices []servers.BlockDevice) servers.CreateOptsBuilder {
+	return omitEmptyServerFields{servers.CreateOpts{
+		Name:             instanceSpec.Name,
+		ImageRef:         imageRef,
+		FlavorRef:        instanceSpec.FlavorID,
+		AvailabilityZone: instanceSpec.FailureDomain,
+		Networks:         networks,
+		UserData:         []byte(instanceSpec.UserData),
+		Tags:             instanceSpec.Tags,
+		Metadata:         instanceSpec.Metadata,
+		ConfigDrive:      &instanceSpec.ConfigDrive,
+		BlockDevice:      blockDevices,
+	}}
 }
 
 func volumeName(instanceName string, nameSuffix string) string {
