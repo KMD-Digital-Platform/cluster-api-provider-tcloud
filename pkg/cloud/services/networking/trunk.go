@@ -19,8 +19,10 @@ package networking
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"time"
 
+	"github.com/gophercloud/gophercloud/v2"
 	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/extensions/trunks"
 	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/ports"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -39,6 +41,9 @@ const (
 func (s *Service) GetTrunkSupport() (bool, error) {
 	allExts, err := s.client.ListExtensions()
 	if err != nil {
+		if gophercloud.ResponseCodeIs(err, http.StatusNotFound) {
+			return false, nil
+		}
 		return false, err
 	}
 

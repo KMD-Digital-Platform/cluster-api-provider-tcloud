@@ -17,8 +17,11 @@ limitations under the License.
 package networking
 
 import (
+	"fmt"
 	"testing"
 
+	"github.com/gophercloud/gophercloud/v2"
+	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/extensions"
 	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/extensions/trunks"
 	"github.com/gophercloud/gophercloud/v2/openstack/networking/v2/ports"
 	. "github.com/onsi/gomega"
@@ -110,4 +113,82 @@ func Test_GetOrCreateTrunk(t *testing.T) {
 			g.Expect(got).To(Equal(tt.want))
 		})
 	}
+}
+
+func Test_GetTrunkSupport(t *testing.T) {
+	trunkExt := extensionWithAlias("trunk")
+	otherExt := extensionWithAlias("port-trusted-vif")
+	err500 := gophercloud.ErrUnexpectedResponseCode{Actual: 500}
+
+	tests := []struct {
+		name    string
+		exts    []extensions.Extension
+		listErr error
+		want    bool
+		wantErr bool
+	}{
+		{name: "404 means unsupported", listErr: gophercloud.ErrUnexpectedResponseCode{Actual: 404}, want: false},
+		{name: "wrapped 404 means unsupported", listErr: fmt.Errorf("list: %w", gophercloud.ErrUnexpectedResponseCode{Actual: 404}), want: false},
+		{name: "500 is returned", listErr: err500, wantErr: true},
+		{name: "trunk extension present", exts: []extensions.Extension{otherExt, trunkExt}, want: true},
+		{name: "trunk extension absent", exts: []extensions.Extension{otherExt}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+			mockCtrl := gomock.NewController(t)
+			defer mockCtrl.Finish()
+			mockClient := mock.NewMockNetworkClient(mockCtrl)
+			mockClient.EXPECT().ListExtensions().Return(tt.exts, tt.listErr)
+			s := Service{client: mockClient}
+
+			got, err := s.GetTrunkSupport()
+			if tt.wantErr {
+				g.Expect(err).To(HaveOccurred())
+				g.Expect(err).To(MatchError(tt.listErr))
+				return
+			}
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(got).To(Equal(tt.want))
+		})
+	}
+}
+
+func Test_IsTrunkExtSupported(t *testing.T) {
+	tests := []struct {
+		name    string
+		exts    []extensions.Extension
+		listErr error
+		want    bool
+		wantErr bool
+	}{
+		{name: "404 means unsupported without error", listErr: gophercloud.ErrUnexpectedResponseCode{Actual: 404}, want: false},
+		{name: "500 is wrapped", listErr: gophercloud.ErrUnexpectedResponseCode{Actual: 500}, wantErr: true},
+		{name: "trunk present", exts: []extensions.Extension{extensionWithAlias("trunk")}, want: true},
+		{name: "trunk absent", exts: []extensions.Extension{}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := NewWithT(t)
+			mockCtrl := gomock.NewController(t)
+			defer mockCtrl.Finish()
+			mockClient := mock.NewMockNetworkClient(mockCtrl)
+			mockClient.EXPECT().ListExtensions().Return(tt.exts, tt.listErr)
+			s := Service{client: mockClient}
+
+			got, err := s.IsTrunkExtSupported()
+			if tt.wantErr {
+				g.Expect(err).To(MatchError(ContainSubstring("verifying whether trunk support is available")))
+				return
+			}
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(got).To(Equal(tt.want))
+		})
+	}
+}
+
+func extensionWithAlias(alias string) extensions.Extension {
+	ext := extensions.Extension{}
+	ext.Alias = alias
+	return ext
 }
