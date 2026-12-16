@@ -18,7 +18,9 @@ package openstack
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -38,15 +40,61 @@ func GetSupportedMicroversions(client gophercloud.ServiceClient) (string, string
 		Version valueResp `json:"version"`
 	}
 	var resp response
-	_, err := client.Request(context.TODO(), "GET", client.Endpoint, &gophercloud.RequestOpts{
-		JSONResponse: &resp,
-		OkCodes:      []int{200, 300},
-	})
+	err := getVersionDocument(client, client.Endpoint, &resp)
+	if err != nil && isVersionDocumentMissing(err) {
+		parent, ok := parentEndpoint(client.Endpoint)
+		if !ok {
+			return "", "", err
+		}
+		resp = response{}
+		if parentErr := getVersionDocument(client, parent, &resp); parentErr != nil {
+			return "", "", fmt.Errorf("getting version document from %q: %w; retrying at %q: %w", client.Endpoint, err, parent, parentErr)
+		}
+		err = nil
+	}
 	if err != nil {
 		return "", "", err
 	}
 
 	return resp.Version.MinVersion, resp.Version.Version, nil
+}
+
+func getVersionDocument(client gophercloud.ServiceClient, url string, into any) error {
+	_, err := client.Request(context.TODO(), "GET", url, &gophercloud.RequestOpts{
+		JSONResponse: into,
+		OkCodes:      []int{200, 300},
+	})
+	return err
+}
+
+// isVersionDocumentMissing reports a 404 or a 3xx other than 300, which some clouds return for the project-scoped endpoint.
+func isVersionDocumentMissing(err error) bool {
+	var actual int
+	var val gophercloud.ErrUnexpectedResponseCode
+	var ptr *gophercloud.ErrUnexpectedResponseCode
+	switch {
+	case errors.As(err, &val):
+		actual = val.Actual
+	case errors.As(err, &ptr) && ptr != nil:
+		actual = ptr.Actual
+	default:
+		return false
+	}
+	return actual == http.StatusNotFound || (actual >= 300 && actual < 400 && actual != http.StatusMultipleChoices)
+}
+
+// parentEndpoint drops the last path segment and keeps a trailing slash.
+func parentEndpoint(endpoint string) (string, bool) {
+	trimmed := strings.TrimSuffix(endpoint, "/")
+	idx := strings.LastIndex(trimmed, "/")
+	if idx < 0 {
+		return "", false
+	}
+	parent := trimmed[:idx+1]
+	if strings.HasSuffix(parent, "//") {
+		return "", false
+	}
+	return parent, true
 }
 
 // MicroversionSupported checks if a microversion falls in the supported interval.
