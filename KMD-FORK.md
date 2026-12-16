@@ -1,0 +1,33 @@
+# KMD fork of cluster-api-provider-openstack (T Cloud)
+
+Tracking item: AB#168580. Strategy: KMD fork strategy B (`docs/fork-strategy.md` in ddip-icp-v2).
+
+- **Base:** upstream `v0.15.2` (`2c9f42c4`).
+- **Integration branch:** `v0.15.2-kmd`. `main` is a pristine mirror of `upstream/main` and is never edited.
+- **Image:** `ghcr.io/kmd-digital-platform/cluster-api-provider-openstack:<tag>` (linux/amd64 + linux/arm64), built by `.github/workflows/kmd-build-docker-image.yml` on tag push; pull requests build without pushing.
+
+## Patches (one commit each, product fixes, upstreamable)
+
+1. `tcloud: fall back to the parent endpoint for version discovery`: T Cloud serves no version document at the project-scoped endpoint (404 or non-300 3xx); retry one path segment up.
+2. `tcloud: treat 404 from the Neutron extension list as trunk unsupported`: T Cloud returns 404 for that call; treat as "no trunk support" rather than failing reconcile.
+3. `tcloud: omit empty imageRef and false config_drive from the server create body`: T Cloud rejects those fields in the create request.
+
+The workflow and this file are fork-local (build/CI) and are never contributed upstream.
+
+## Tags
+
+`v<ver>-kmd.N`, immutable, cut on the integration branch (e.g. `v0.15.2-kmd.1`); `-rcM` suffix for pre-releases. Infra pins a tag, never a branch.
+
+```
+git tag v0.15.2-kmd.N v0.15.2-kmd && git push origin v0.15.2-kmd.N
+```
+
+## Rebase onto a new upstream release
+
+```
+git fetch upstream --tags
+git checkout -b v<newver>-kmd v0.15.2-kmd
+git rebase --onto v<newver> v0.15.2 v<newver>-kmd
+# fix conflicts, go build ./... && go test ./pkg/utils/openstack/... ./pkg/cloud/services/networking/... ./pkg/cloud/services/compute/...
+git checkout main && git merge --ff-only upstream/main
+```
