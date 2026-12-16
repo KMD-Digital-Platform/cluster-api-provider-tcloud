@@ -1,10 +1,12 @@
-# KMD fork of cluster-api-provider-openstack (T Cloud)
+# cluster-api-provider-tcloud: KMD fork of cluster-api-provider-openstack (T Cloud)
 
 Tracking item: AB#168580. Strategy: KMD fork strategy B (`docs/fork-strategy.md` in ddip-icp-v2).
 
+- **Name:** the repo is `KMD-Digital-Platform/cluster-api-provider-tcloud` (renamed from `cluster-api-provider-openstack`); the Go module path and upstream remote stay `kubernetes-sigs/cluster-api-provider-openstack`.
+- **Scope:** besides the patches below, the fork will later also carry the T Cloud ELB v3 code.
 - **Base:** upstream `v0.15.2` (`2c9f42c4`).
 - **Integration branch:** `v0.15.2-kmd`. `main` is a pristine mirror of `upstream/main` and is never edited.
-- **Image:** `ghcr.io/kmd-digital-platform/cluster-api-provider-openstack:<tag>` (linux/amd64 only: our clusters are amd64), built by `.github/workflows/kmd-build-docker-image.yml` on tag push; pull requests build without pushing.
+- **Image:** `ghcr.io/kmd-digital-platform/cluster-api-provider-tcloud:<tag>` (linux/amd64 only: our clusters are amd64), built by `.github/workflows/kmd-build-docker-image.yml` on tag push; pull requests build without pushing.
 
 ## Patches (one commit each, product fixes, upstreamable)
 

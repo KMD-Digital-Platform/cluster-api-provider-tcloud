@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  IMAGE: ghcr.io/kmd-digital-platform/cluster-api-provider-openstack
+  IMAGE: ghcr.io/kmd-digital-platform/cluster-api-provider-tcloud
 
 jobs:
   build:
@@ -56,12 +56,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push cluster-api-provider-openstack (amd64)
+      - name: Build and push cluster-api-provider-tcloud (amd64)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ./Dockerfile
           platforms: linux/amd64
+          # Docker Hub rejects the runner's pulls (auth error / 429), so take the Go builder image from Google's mirror.
+          build-contexts: |
+            golang:1.26.11=docker-image://mirror.gcr.io/library/golang:1.26.11
           build-args: |
             ldflags=-s -w
           push: ${{ env.PUSH == 'true' }}
