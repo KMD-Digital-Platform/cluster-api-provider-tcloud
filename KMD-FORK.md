@@ -4,7 +4,7 @@ Tracking item: AB#168580. Strategy: KMD fork strategy B (`docs/fork-strategy.md`
 
 - **Base:** upstream `v0.15.2` (`2c9f42c4`).
 - **Integration branch:** `v0.15.2-kmd`. `main` is a pristine mirror of `upstream/main` and is never edited.
-- **Image:** `ghcr.io/kmd-digital-platform/cluster-api-provider-openstack:<tag>` (linux/amd64 + linux/arm64), built by `.github/workflows/kmd-build-docker-image.yml` on tag push; pull requests build without pushing.
+- **Image:** `ghcr.io/kmd-digital-platform/cluster-api-provider-openstack:<tag>` (linux/amd64 only: our clusters are amd64), built by `.github/workflows/kmd-build-docker-image.yml` on tag push; pull requests build without pushing.
 
 ## Patches (one commit each, product fixes, upstreamable)
 
@@ -16,7 +16,7 @@ The workflow and this file are fork-local (build/CI) and are never contributed u
 
 ## Tags
 
-`v<ver>-kmd.N`, immutable, cut on the integration branch (e.g. `v0.15.2-kmd.1`); `-rcM` suffix for pre-releases. Infra pins a tag, never a branch.
+`v<ver>-kmd.N`, immutable; `v0.15.2-kmd.1` has **no image** (its workflow failed pulling the QEMU helper from Docker Hub), use `v0.15.2-kmd.2` or later, cut on the integration branch (e.g. `v0.15.2-kmd.1`); `-rcM` suffix for pre-releases. Infra pins a tag, never a branch.
 
 ```
 git tag v0.15.2-kmd.N v0.15.2-kmd && git push origin v0.15.2-kmd.N
