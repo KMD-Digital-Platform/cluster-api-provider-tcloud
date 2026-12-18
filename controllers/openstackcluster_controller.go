@@ -52,6 +52,7 @@ import (
 	infrav1alpha1 "sigs.k8s.io/cluster-api-provider-openstack/api/v1alpha1"
 	infrav1 "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2"
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/cloud/services/compute"
+	"sigs.k8s.io/cluster-api-provider-openstack/pkg/cloud/services/elbv3"
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/cloud/services/loadbalancer"
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/cloud/services/networking"
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/scope"
@@ -203,7 +204,16 @@ func (r *OpenStackClusterReconciler) reconcileDelete(ctx context.Context, scope 
 		return reconcile.Result{}, err
 	}
 
-	if openStackCluster.Spec.APIServer.GetManagedLoadBalancer().IsEnabled() {
+	if usesELBv3(openStackCluster) {
+		elbService, err := elbv3.NewService(scope, scope.Logger())
+		if err != nil {
+			return reconcile.Result{}, err
+		}
+		if err := elbService.Delete(ctx, openStackCluster, r.statusPersister(openStackCluster)); err != nil {
+			handleUpdateOSCError(openStackCluster, fmt.Errorf("failed to delete ELB v3 load balancer: %w", err))
+			return reconcile.Result{}, fmt.Errorf("failed to delete ELB v3 load balancer: %w", err)
+		}
+	} else if openStackCluster.Spec.APIServer.GetManagedLoadBalancer().IsEnabled() {
 		loadBalancerService, err := loadbalancer.NewService(scope)
 		if err != nil {
 			return reconcile.Result{}, err
@@ -350,9 +360,16 @@ func (r *OpenStackClusterReconciler) reconcileNormal(ctx context.Context, scope 
 		return reconcile.Result{}, err
 	}
 
-	err = reconcileNetworkComponents(scope, cluster, openStackCluster)
+	err = reconcileNetworkComponentsWithPersist(ctx, scope, cluster, openStackCluster, r.statusPersister(openStackCluster))
 	if err != nil {
 		return reconcile.Result{}, err
+	}
+
+	if usesELBv3(openStackCluster) {
+		if _, err := syncELBv3Members(ctx, scope, r.Client, cluster, openStackCluster, nil); err != nil {
+			handleUpdateOSCError(openStackCluster, err)
+			return ctrl.Result{}, err
+		}
 	}
 
 	availabilityZones, err := computeService.GetAvailabilityZones()
@@ -671,8 +688,8 @@ func getBastionSecurityGroupID(openStackCluster *infrav1.OpenStackCluster) *stri
 func resolveLoadBalancerNetwork(openStackCluster *infrav1.OpenStackCluster, networkingService *networking.Service) error {
 	lbSpec := openStackCluster.Spec.APIServer.GetManagedLoadBalancer()
 
-	// if lb is not enabled, return early
-	if !lbSpec.IsEnabled() {
+	// if lb is not enabled, or the fork's ELB v3 backend owns it, return early
+	if !lbSpec.IsEnabled() || lbSpec.Backend == infrav1.APIServerLoadBalancerBackendELBv3 {
 		return nil
 	}
 
@@ -733,7 +750,29 @@ func resolveLoadBalancerNetwork(openStackCluster *infrav1.OpenStackCluster, netw
 	return nil
 }
 
+func usesELBv3(openStackCluster *infrav1.OpenStackCluster) bool {
+	lb := openStackCluster.Spec.APIServer.GetManagedLoadBalancer()
+	return lb.IsEnabled() && lb.Backend == infrav1.APIServerLoadBalancerBackendELBv3
+}
+
+// statusPersister writes the status of the cluster without touching the in-memory spec and metadata.
+func (r *OpenStackClusterReconciler) statusPersister(openStackCluster *infrav1.OpenStackCluster) elbv3.StatusPersister {
+	base := openStackCluster.DeepCopy()
+	return func(ctx context.Context) error {
+		cp := openStackCluster.DeepCopy()
+		if err := r.Client.Status().Patch(ctx, cp, client.MergeFrom(base)); err != nil {
+			return err
+		}
+		base = openStackCluster.DeepCopy()
+		return nil
+	}
+}
+
 func reconcileNetworkComponents(scope *scope.WithLogger, cluster *clusterv1.Cluster, openStackCluster *infrav1.OpenStackCluster) error {
+	return reconcileNetworkComponentsWithPersist(context.TODO(), scope, cluster, openStackCluster, func(context.Context) error { return nil })
+}
+
+func reconcileNetworkComponentsWithPersist(ctx context.Context, scope *scope.WithLogger, cluster *clusterv1.Cluster, openStackCluster *infrav1.OpenStackCluster, persist elbv3.StatusPersister) error {
 	clusterResourceName := names.ClusterResourceName(cluster)
 
 	networkingService, err := networking.NewService(scope)
@@ -804,7 +843,7 @@ func reconcileNetworkComponents(scope *scope.WithLogger, cluster *clusterv1.Clus
 		Reason: infrav1.ReadyConditionReason,
 	})
 
-	err = reconcileControlPlaneEndpoint(scope, networkingService, openStackCluster, clusterResourceName)
+	err = reconcileControlPlaneEndpoint(ctx, scope, networkingService, openStackCluster, clusterResourceName, persist)
 	if err != nil {
 		conditions.Set(openStackCluster, metav1.Condition{
 			Type:    infrav1.APIEndpointReadyCondition,
@@ -994,7 +1033,7 @@ func reconcileProvisionedNetworkComponents(networkingService *networking.Service
 // reconcileControlPlaneEndpoint configures the control plane endpoint for the
 // cluster, creating it if necessary, and updates ControlPlaneEndpoint in the
 // cluster spec.
-func reconcileControlPlaneEndpoint(scope *scope.WithLogger, networkingService *networking.Service, openStackCluster *infrav1.OpenStackCluster, clusterResourceName string) error {
+func reconcileControlPlaneEndpoint(ctx context.Context, scope *scope.WithLogger, networkingService *networking.Service, openStackCluster *infrav1.OpenStackCluster, clusterResourceName string, persist elbv3.StatusPersister) error {
 	// Calculate the port that we will use for the API server
 	apiServerPort := getAPIServerPort(openStackCluster)
 
@@ -1002,6 +1041,23 @@ func reconcileControlPlaneEndpoint(scope *scope.WithLogger, networkingService *n
 	var host string
 
 	switch {
+	// The fork creates and keeps the API endpoint on T Cloud ELB v3, on every pass.
+	case usesELBv3(openStackCluster):
+		elbService, err := elbv3.NewService(scope, scope.Logger())
+		if err != nil {
+			handleUpdateOSCError(openStackCluster, fmt.Errorf("failed to create ELB v3 service: %w", err))
+			return err
+		}
+		if err := elbService.Reconcile(ctx, openStackCluster, clusterResourceName, persist); err != nil {
+			handleUpdateOSCError(openStackCluster, fmt.Errorf("failed to reconcile ELB v3 load balancer: %w", err))
+			return fmt.Errorf("failed to reconcile ELB v3 load balancer: %w", err)
+		}
+		host = openStackCluster.Status.APIServerManagedLoadBalancer.IP
+		if host == "" {
+			host = openStackCluster.Status.APIServerManagedLoadBalancer.InternalIP
+		}
+		apiServerPort = elbv3.APIServerPort
+
 	// API server load balancer is enabled. Create an Octavia load balancer.
 	// Note that we reconcile the load balancer even if the control plane
 	// endpoint is already set.

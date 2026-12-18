@@ -18,6 +18,8 @@ package elbv3
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/clients"
 
@@ -53,8 +55,60 @@ type Plan struct {
 }
 
 // PlanMembers is pure. members are the members of the fork's own pool.
+// The floor counts Ready, non-deleting Machines that have or will get a member.
 func PlanMembers(machines []MachineView, members []clients.ElbMember, clusterDeleting bool) Plan {
-	return Plan{}
+	var plan Plan
+	byIP := map[string]MachineView{}
+	for _, m := range machines {
+		if m.IP != "" {
+			if _, dup := byIP[m.IP]; !dup {
+				byIP[m.IP] = m
+			}
+		}
+	}
+	have := map[string]bool{}
+	var own []clients.ElbMember
+	for _, mem := range members {
+		if mem.ProtocolPort != APIServerPort {
+			continue
+		}
+		own = append(own, mem)
+		have[mem.Address] = true
+	}
+
+	floor := 0
+	added := map[string]bool{}
+	for _, m := range machines {
+		if m.IP == "" || !m.Ready || m.Deleting {
+			continue
+		}
+		floor++
+		if !have[m.IP] && !added[m.IP] && !clusterDeleting {
+			added[m.IP] = true
+			plan.Add = append(plan.Add, AddAction{Machine: m.Name, IP: m.IP})
+		}
+	}
+
+	blocked := map[string]bool{}
+	for _, mem := range own {
+		m, matched := byIP[mem.Address]
+		switch {
+		case clusterDeleting:
+			plan.Remove = append(plan.Remove, RemoveAction{Member: mem, Machine: m.Name})
+		case !matched:
+			if len(machines) > 0 {
+				plan.Remove = append(plan.Remove, RemoveAction{Member: mem})
+			}
+		case m.Deleting:
+			if floor > 0 {
+				plan.Remove = append(plan.Remove, RemoveAction{Member: mem, Machine: m.Name})
+			} else if !blocked[m.Name] {
+				blocked[m.Name] = true
+				plan.Blocked = append(plan.Blocked, m.Name)
+			}
+		}
+	}
+	return plan
 }
 
 // MemberSyncResult reports one SyncMembers pass.
@@ -77,5 +131,39 @@ func (r MemberSyncResult) MachineBlocked(name string) bool {
 // SyncMembers lists the members of the pool recorded in status, plans, executes the adds before
 // the removes and touches only that pool.
 func (s *Service) SyncMembers(ctx context.Context, openStackCluster *infrav1.OpenStackCluster, machines []MachineView, clusterDeleting bool) (MemberSyncResult, error) {
-	return MemberSyncResult{}, ErrNotImplemented
+	var res MemberSyncResult
+	st := openStackCluster.Status.APIServerElb
+	if st == nil || st.PoolID == "" {
+		return res, ErrPoolNotRecorded
+	}
+	poolID := st.PoolID
+	var subnetID string
+	if apiServer := openStackCluster.Spec.APIServer; apiServer != nil && apiServer.ManagedLoadBalancer != nil && apiServer.ManagedLoadBalancer.ELB != nil {
+		subnetID = apiServer.ManagedLoadBalancer.ELB.VIPSubnetCidrID
+	}
+	members, err := s.client.ListMembers(ctx, poolID)
+	if err != nil {
+		return res, fmt.Errorf("list members of pool %s: %w", poolID, err)
+	}
+	plan := PlanMembers(machines, members, clusterDeleting)
+	res.Blocked = plan.Blocked
+	for _, a := range plan.Add {
+		_, err := s.client.CreateMember(ctx, poolID, clients.ElbMemberCreateOpts{
+			Name:         openStackCluster.Name + "-" + a.Machine,
+			Address:      a.IP,
+			ProtocolPort: APIServerPort,
+			SubnetID:     subnetID,
+		})
+		if err != nil {
+			return res, fmt.Errorf("add member %s: %w", a.IP, err)
+		}
+		res.Added = append(res.Added, a.IP)
+	}
+	for _, r := range plan.Remove {
+		if err := s.client.DeleteMember(ctx, poolID, r.Member.ID); err != nil && !errors.Is(err, clients.ErrElbNotFound) {
+			return res, fmt.Errorf("remove member %s: %w", r.Member.ID, err)
+		}
+		res.Removed = append(res.Removed, r.Member.ID)
+	}
+	return res, nil
 }
