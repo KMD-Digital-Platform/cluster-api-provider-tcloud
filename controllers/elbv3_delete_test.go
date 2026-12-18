@@ -18,7 +18,9 @@ package controllers
 
 import (
 	"context"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/go-logr/logr"
 	"go.uber.org/mock/gomock"
@@ -167,5 +169,71 @@ func TestSyncELBv3MembersNeverTouchesForeignPoolOrMember(t *testing.T) {
 	}
 	if touched := fx.elb.ForeignTouched(); len(touched) != 0 {
 		t.Errorf("foreign objects touched: %v (member %s, other-port member %s)", touched, foreignMember, foreignInOwn)
+	}
+}
+
+func TestSyncELBv3MembersFloorCountsOnlyCAPIReadyMachines(t *testing.T) {
+	tests := []struct {
+		name        string
+		bReady      bool
+		wantBlocked bool
+		wantMembers []string
+	}{
+		{"current machine add eligible but not Ready does not release the deleting member", false, true, []string{"10.0.0.1", "10.0.0.4"}},
+		{"a CAPI Ready machine releases the deleting member", true, false, []string{"10.0.0.2", "10.0.0.4"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fx := newELBDeleteFixture(t, false)
+			cluster := &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "c", Namespace: "ns"}}
+			for _, o := range []client.Object{
+				viewMachine("cpb", true, tt.bReady), viewOSM("cpb", "10.0.0.2", true),
+				viewMachine("cpc", true, false), viewOSM("cpc", "10.0.0.3", true),
+				viewMachine("cpd", true, false), viewOSM("cpd", "10.0.0.4", true),
+			} {
+				if err := fx.c.Create(context.Background(), o); err != nil {
+					t.Fatalf("create: %v", err)
+				}
+			}
+			if tt.bReady {
+				if _, err := fx.elb.CreateMember(context.Background(), fx.poolID, clients.ElbMemberCreateOpts{Name: "m-cpb", Address: "10.0.0.2", ProtocolPort: elbv3.APIServerPort}); err != nil {
+					t.Fatalf("seed member: %v", err)
+				}
+			}
+			res, err := syncELBv3Members(context.Background(), fx.scope, fx.c, cluster, fx.osc, &currentMachine{name: "cpd", ip: "10.0.0.4", addEligible: true})
+			if err != nil {
+				t.Fatalf("syncELBv3Members: %v", err)
+			}
+			if got := res.MachineBlocked("cp1"); got != tt.wantBlocked {
+				t.Errorf("MachineBlocked(cp1) = %v, want %v", got, tt.wantBlocked)
+			}
+			got := fx.elb.MemberAddresses(fx.poolID)
+			slices.Sort(got)
+			if !slices.Equal(got, tt.wantMembers) {
+				t.Errorf("members = %v, want %v", got, tt.wantMembers)
+			}
+		})
+	}
+}
+
+func TestSyncELBv3MembersDeletingMachineWithoutRecordedIPHoldsByStatusAddress(t *testing.T) {
+	fx := newELBDeleteFixture(t, false)
+	fx.osm.Annotations = nil
+	if err := fx.c.Update(context.Background(), fx.osm); err != nil {
+		t.Fatalf("update osm: %v", err)
+	}
+	cluster := &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "c", Namespace: "ns"}}
+
+	res, err := syncELBv3Members(context.Background(), fx.scope, fx.c, cluster, fx.osc, &currentMachine{
+		name: "cp1", ready: true, deleting: true, age: time.Hour, addresses: statusAddresses(fx.osm),
+	})
+	if err != nil {
+		t.Fatalf("syncELBv3Members: %v", err)
+	}
+	if !res.MachineBlocked("cp1") {
+		t.Errorf("MachineBlocked(cp1) = false, want true: member 10.0.0.1 matches its status address")
+	}
+	if n := len(fx.elb.OpsNamed("DeleteMember")); n != 0 {
+		t.Errorf("DeleteMember ops = %d, want 0", n)
 	}
 }

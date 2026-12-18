@@ -36,7 +36,7 @@ const (
 
 var (
 	testMarker = marker(testClusterName, testUID)
-	testPart   = partName(testClusterName, testUID)
+	testPart   = partName(testUID)
 )
 
 func newTestCluster() *infrav1.OpenStackCluster {

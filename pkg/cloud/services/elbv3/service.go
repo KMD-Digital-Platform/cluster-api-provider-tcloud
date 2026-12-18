@@ -80,14 +80,32 @@ const (
 	monitorMaxRetries = 3
 )
 
-// marker is the exact description that identifies a part as created for the cluster with this UID.
-func marker(clusterResourceName, uid string) string {
-	return fmt.Sprintf("kmd cluster-api-provider API server of cluster %s (uid %s)", clusterResourceName, uid)
+const (
+	maxNameLen        = 64
+	maxDescriptionLen = 255
+)
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
 }
 
-// partName is the name of parts that carry no description (EIP, monitor); it ends in the cluster UID.
-func partName(clusterResourceName, uid string) string {
-	return clusterResourceName + "-" + uid
+// boundName keeps a part name within the T Cloud 64 character name limit.
+func boundName(name string) string { return truncate(name, maxNameLen) }
+
+// marker is the exact description that identifies a part as created for the cluster with this UID;
+// only the cluster name is cut to fit the description limit, the UID is always whole.
+func marker(clusterResourceName, uid string) string {
+	const format = "cluster %s (uid %s)"
+	room := maxDescriptionLen - len(fmt.Sprintf(format, "", uid))
+	return fmt.Sprintf(format, truncate(clusterResourceName, room), uid)
+}
+
+// partName is the name of parts that carry no description (EIP, bandwidth, monitor); it ends in the cluster UID.
+func partName(uid string) string {
+	return boundName("capo-" + uid)
 }
 
 func ignoreNotFound(err error) error {
@@ -141,7 +159,7 @@ type ownerID struct {
 }
 
 func (o ownerID) marker() string { return marker(o.name, o.uid) }
-func (o ownerID) part() string   { return partName(o.name, o.uid) }
+func (o ownerID) part() string   { return partName(o.uid) }
 
 func adoptOne[T any](kind string, matches []T) (*T, error) {
 	switch len(matches) {
@@ -230,7 +248,7 @@ func (s *Service) reconcileLB(ctx context.Context, c *infrav1.OpenStackCluster, 
 		}
 	default:
 		lb, err = s.client.CreateLoadBalancer(ctx, clients.ElbLoadBalancerCreateOpts{
-			Name:              id.name,
+			Name:              boundName(id.name),
 			Description:       id.marker(),
 			VipSubnetCidrID:   cfg.VIPSubnetCidrID,
 			AvailabilityZones: cfg.AvailabilityZones,
@@ -275,7 +293,7 @@ func (s *Service) reconcileListener(ctx context.Context, st *infrav1.APIServerEl
 		return nil, err
 	}
 	if l == nil {
-		l, err = s.client.CreateListener(ctx, clients.ElbListenerCreateOpts{Name: id.name, Description: id.marker(), LoadBalancerID: lb.ID, ProtocolPort: APIServerPort})
+		l, err = s.client.CreateListener(ctx, clients.ElbListenerCreateOpts{Name: boundName(id.name), Description: id.marker(), LoadBalancerID: lb.ID, ProtocolPort: APIServerPort})
 		if err != nil {
 			return nil, fmt.Errorf("create listener: %w", err)
 		}
@@ -314,7 +332,7 @@ func (s *Service) reconcilePool(ctx context.Context, st *infrav1.APIServerElbSta
 		}
 	}
 	if pool == nil {
-		p, err := s.client.CreatePool(ctx, clients.ElbPoolCreateOpts{Name: id.name, Description: id.marker(), ListenerID: listener.ID})
+		p, err := s.client.CreatePool(ctx, clients.ElbPoolCreateOpts{Name: boundName(id.name), Description: id.marker(), ListenerID: listener.ID})
 		if err != nil {
 			return fmt.Errorf("create pool: %w", err)
 		}

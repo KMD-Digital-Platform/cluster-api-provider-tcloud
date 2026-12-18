@@ -19,8 +19,11 @@ package controllers
 import (
 	"context"
 	"fmt"
+	"math"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/collections"
 	"sigs.k8s.io/cluster-api/util/conditions"
@@ -33,10 +36,29 @@ import (
 
 // currentMachine overrides the view of the Machine being reconciled, whose status is not persisted yet.
 type currentMachine struct {
-	name     string
-	ip       string
-	ready    bool
-	deleting bool
+	name        string
+	ip          string
+	ready       bool
+	addEligible bool
+	deleting    bool
+	age         time.Duration
+	addresses   []string
+}
+
+func machineAge(m metav1.Object) time.Duration {
+	created := m.GetCreationTimestamp()
+	if created.IsZero() {
+		return time.Duration(math.MaxInt64)
+	}
+	return time.Since(created.Time)
+}
+
+func statusAddresses(osm *infrav1.OpenStackMachine) []string {
+	out := make([]string, 0, len(osm.Status.Addresses))
+	for _, a := range osm.Status.Addresses {
+		out = append(out, a.Address)
+	}
+	return out
 }
 
 const elbMemberIPAnnotation = "infrastructure.cluster.x-k8s.io/elb-member-ip"
@@ -66,10 +88,10 @@ func elbv3MachineViews(ctx context.Context, c client.Reader, cluster *clusterv1.
 	for _, m := range machines {
 		if cur != nil && m.Name == cur.name {
 			seenCurrent = true
-			views = append(views, elbv3.MachineView{Name: m.Name, IP: cur.ip, Ready: cur.ready, Deleting: cur.deleting || !m.DeletionTimestamp.IsZero()})
+			views = append(views, elbv3.MachineView{Name: m.Name, IP: cur.ip, Ready: cur.ready, AddEligible: cur.addEligible, Deleting: cur.deleting || !m.DeletionTimestamp.IsZero(), Age: machineAge(m), Addresses: cur.addresses})
 			continue
 		}
-		view := elbv3.MachineView{Name: m.Name, Deleting: !m.DeletionTimestamp.IsZero()}
+		view := elbv3.MachineView{Name: m.Name, Deleting: !m.DeletionTimestamp.IsZero(), Age: machineAge(m)}
 		osm := &infrav1.OpenStackMachine{}
 		err := c.Get(ctx, client.ObjectKey{Namespace: m.Namespace, Name: m.Spec.InfrastructureRef.Name}, osm)
 		switch {
@@ -78,13 +100,14 @@ func elbv3MachineViews(ctx context.Context, c client.Reader, cluster *clusterv1.
 			return nil, fmt.Errorf("get OpenStackMachine for Machine %s: %w", m.Name, err)
 		default:
 			view.IP = memberIP(osm)
+			view.Addresses = statusAddresses(osm)
 			view.Ready = conditions.IsTrue(m, clusterv1.ReadyCondition)
 			view.Deleting = view.Deleting || !osm.DeletionTimestamp.IsZero()
 		}
 		views = append(views, view)
 	}
 	if cur != nil && !seenCurrent {
-		views = append(views, elbv3.MachineView{Name: cur.name, IP: cur.ip, Ready: cur.ready, Deleting: cur.deleting})
+		views = append(views, elbv3.MachineView{Name: cur.name, IP: cur.ip, Ready: cur.ready, AddEligible: cur.addEligible, Deleting: cur.deleting, Age: cur.age, Addresses: cur.addresses})
 	}
 	return views, nil
 }

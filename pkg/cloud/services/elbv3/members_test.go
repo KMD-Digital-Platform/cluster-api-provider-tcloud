@@ -18,7 +18,9 @@ package elbv3
 
 import (
 	"context"
+	"slices"
 	"testing"
+	"time"
 
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/clients"
 )
@@ -353,5 +355,139 @@ func TestSyncMembersSkipsOrphansWhileAViewHasNoIP(t *testing.T) {
 	}
 	if n := len(f.OpsNamed("DeleteMember")); n != 0 {
 		t.Errorf("DeleteMember ops = %d, want 0", n)
+	}
+}
+
+func TestPlanMembersFloorCountsOnlyCAPIReadyMachines(t *testing.T) {
+	member := func(id, ip string) clients.ElbMember {
+		return clients.ElbMember{ID: id, Address: ip, ProtocolPort: APIServerPort}
+	}
+	tests := []struct {
+		name        string
+		machines    []MachineView
+		members     []clients.ElbMember
+		wantAdd     []string
+		wantRemove  []string
+		wantBlocked []string
+	}{
+		{
+			name: "deleting member is kept when the reconciled machine is only add eligible",
+			machines: []MachineView{
+				{Name: "a", IP: "10.0.0.1", Ready: true, Deleting: true},
+				{Name: "b", IP: "10.0.0.2"},
+				{Name: "c", IP: "10.0.0.3"},
+				{Name: "d", IP: "10.0.0.4", AddEligible: true},
+			},
+			members:     []clients.ElbMember{member("ma", "10.0.0.1")},
+			wantAdd:     []string{"10.0.0.4"},
+			wantBlocked: []string{"a"},
+		},
+		{
+			name: "deleting member is removed when another machine is CAPI Ready",
+			machines: []MachineView{
+				{Name: "a", IP: "10.0.0.1", Ready: true, Deleting: true},
+				{Name: "b", IP: "10.0.0.2", Ready: true},
+				{Name: "c", IP: "10.0.0.3"},
+				{Name: "d", IP: "10.0.0.4", AddEligible: true},
+			},
+			members:    []clients.ElbMember{member("ma", "10.0.0.1"), member("mb", "10.0.0.2")},
+			wantAdd:    []string{"10.0.0.4"},
+			wantRemove: []string{"ma"},
+		},
+		{
+			name: "orphan is kept when only an add eligible machine could hold the floor",
+			machines: []MachineView{
+				{Name: "d", IP: "10.0.0.4", AddEligible: true},
+			},
+			members: []clients.ElbMember{member("stale", "10.9.9.9")},
+			wantAdd: []string{"10.0.0.4"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan := PlanMembers(tt.machines, tt.members, false)
+			var gotAdd, gotRemove []string
+			for _, a := range plan.Add {
+				gotAdd = append(gotAdd, a.IP)
+			}
+			for _, r := range plan.Remove {
+				gotRemove = append(gotRemove, r.Member.ID)
+			}
+			if !equalSet(gotAdd, tt.wantAdd) {
+				t.Errorf("add = %v, want %v", gotAdd, tt.wantAdd)
+			}
+			if !equalSet(gotRemove, tt.wantRemove) {
+				t.Errorf("remove = %v, want %v", gotRemove, tt.wantRemove)
+			}
+			if !equalSet(plan.Blocked, tt.wantBlocked) {
+				t.Errorf("blocked = %v, want %v", plan.Blocked, tt.wantBlocked)
+			}
+		})
+	}
+}
+
+func TestPlanMembersUnknownIPBounds(t *testing.T) {
+	stale := clients.ElbMember{ID: "stale", Address: "10.9.9.9", ProtocolPort: APIServerPort}
+	ready := MachineView{Name: "m1", IP: "10.0.0.1", Ready: true}
+	tests := []struct {
+		name        string
+		noIP        MachineView
+		members     []clients.ElbMember
+		wantRemove  []string
+		wantBlocked []string
+		wantSkipped bool
+	}{
+		{
+			name:        "young machine without IP keeps orphans",
+			noIP:        MachineView{Name: "young", Age: time.Minute},
+			members:     []clients.ElbMember{stale},
+			wantSkipped: true,
+		},
+		{
+			name:       "machine without IP older than the bound no longer keeps orphans",
+			noIP:       MachineView{Name: "old", Age: UnknownIPGrace + time.Minute},
+			members:    []clients.ElbMember{stale},
+			wantRemove: []string{"stale"},
+		},
+		{
+			name:        "deleting machine without recorded IP holds while its status address has a member and no other Ready machine exists",
+			noIP:        MachineView{Name: "gone", Deleting: true, Age: time.Hour, Addresses: []string{"10.0.0.7"}},
+			members:     []clients.ElbMember{{ID: "mg", Address: "10.0.0.7", ProtocolPort: APIServerPort}},
+			wantBlocked: []string{"gone"},
+		},
+		{
+			name:       "deleting machine without recorded IP is released once a Ready machine holds the floor",
+			noIP:       MachineView{Name: "gone", Deleting: true, Age: time.Hour, Addresses: []string{"10.0.0.7"}},
+			members:    []clients.ElbMember{{ID: "mg", Address: "10.0.0.7", ProtocolPort: APIServerPort}},
+			wantRemove: []string{"mg"},
+		},
+		{
+			name:    "deleting machine whose status address has no member is not held",
+			noIP:    MachineView{Name: "gone", Deleting: true, Age: time.Hour, Addresses: []string{"10.0.0.7"}},
+			members: []clients.ElbMember{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			machines := []MachineView{tt.noIP}
+			if tt.wantBlocked == nil {
+				machines = append(machines, ready)
+			}
+			members := slices.Clone(tt.members)
+			plan := PlanMembers(machines, members, false)
+			var gotRemove []string
+			for _, r := range plan.Remove {
+				gotRemove = append(gotRemove, r.Member.ID)
+			}
+			if !equalSet(gotRemove, tt.wantRemove) {
+				t.Errorf("remove = %v, want %v", gotRemove, tt.wantRemove)
+			}
+			if !equalSet(plan.Blocked, tt.wantBlocked) {
+				t.Errorf("blocked = %v, want %v", plan.Blocked, tt.wantBlocked)
+			}
+			if plan.OrphansSkipped != tt.wantSkipped {
+				t.Errorf("OrphansSkipped = %v, want %v", plan.OrphansSkipped, tt.wantSkipped)
+			}
+		})
 	}
 }

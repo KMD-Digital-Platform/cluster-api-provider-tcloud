@@ -20,18 +20,29 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/clients"
 
 	infrav1 "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2"
 )
 
+// UnknownIPGrace bounds how long a non-deleting Machine without a member IP keeps members that match no Machine in place.
+const UnknownIPGrace = 30 * time.Minute
+
 // MachineView is the part of a control-plane Machine the member plan needs.
 type MachineView struct {
-	Name     string
-	IP       string
-	Ready    bool
-	Deleting bool
+	Name string
+	IP   string
+	// Ready is the CAPI Ready condition; only Ready Machines count toward the removal floor.
+	Ready bool
+	// AddEligible lets the Machine being reconciled get its member while its instance is active but not yet Ready.
+	AddEligible bool
+	Deleting    bool
+	// Age is the time since the Machine was created.
+	Age time.Duration
+	// Addresses are the addresses on the Machine's status, used to find the member of a deleting Machine with no recorded IP.
+	Addresses []string
 }
 
 // AddAction adds a member for a Ready control-plane Machine.
@@ -57,14 +68,23 @@ type Plan struct {
 }
 
 // PlanMembers is pure. members are the members of the fork's own pool.
-// The floor counts Ready, non-deleting Machines that have or will get a member.
+// The floor counts CAPI-Ready, non-deleting Machines with a member IP; AddEligible only decides adds.
+// A deleting Machine with no recorded IP is matched to a member by its status Addresses, so its
+// deletion is held while that member cannot be removed; with no such member nothing holds it.
 func PlanMembers(machines []MachineView, members []clients.ElbMember, clusterDeleting bool) Plan {
 	var plan Plan
 	byIP := map[string]MachineView{}
 	for _, m := range machines {
-		if m.IP != "" {
-			if _, dup := byIP[m.IP]; !dup {
-				byIP[m.IP] = m
+		ips := []string{m.IP}
+		if m.IP == "" && m.Deleting {
+			ips = m.Addresses
+		}
+		for _, ip := range ips {
+			if ip == "" {
+				continue
+			}
+			if _, dup := byIP[ip]; !dup {
+				byIP[ip] = m
 			}
 		}
 	}
@@ -82,14 +102,16 @@ func PlanMembers(machines []MachineView, members []clients.ElbMember, clusterDel
 	unknownIP := false
 	added := map[string]bool{}
 	for _, m := range machines {
-		if m.IP == "" {
+		if m.IP == "" && !m.Deleting && m.Age < UnknownIPGrace {
 			unknownIP = true
 		}
-		if m.IP == "" || !m.Ready || m.Deleting {
+		if m.IP == "" || m.Deleting {
 			continue
 		}
-		floor++
-		if !have[m.IP] && !added[m.IP] && !clusterDeleting {
+		if m.Ready {
+			floor++
+		}
+		if (m.Ready || m.AddEligible) && !have[m.IP] && !added[m.IP] && !clusterDeleting {
 			added[m.IP] = true
 			plan.Add = append(plan.Add, AddAction{Machine: m.Name, IP: m.IP})
 		}
@@ -163,7 +185,7 @@ func (s *Service) SyncMembers(ctx context.Context, openStackCluster *infrav1.Ope
 	}
 	for _, a := range plan.Add {
 		_, err := s.client.CreateMember(ctx, poolID, clients.ElbMemberCreateOpts{
-			Name:         openStackCluster.Name + "-" + a.Machine,
+			Name:         boundName(openStackCluster.Name + "-" + a.Machine),
 			Address:      a.IP,
 			ProtocolPort: APIServerPort,
 			SubnetID:     subnetID,

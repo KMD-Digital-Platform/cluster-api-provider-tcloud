@@ -190,6 +190,21 @@ func (f *FakeElbClient) record(name, id, poolID string) error {
 	return nil
 }
 
+const (
+	fakeMaxNameLen        = 64
+	fakeMaxDescriptionLen = 255
+)
+
+func checkLimits(kind, name, description string) error {
+	if len(name) > fakeMaxNameLen {
+		return fmt.Errorf("fake elb: %s name %q is %d chars, limit %d", kind, name, len(name), fakeMaxNameLen)
+	}
+	if len(description) > fakeMaxDescriptionLen {
+		return fmt.Errorf("fake elb: %s description is %d chars, limit %d", kind, len(description), fakeMaxDescriptionLen)
+	}
+	return nil
+}
+
 func notFound(kind, id string) error {
 	return fmt.Errorf("%w: %s %s", clients.ErrElbNotFound, kind, id)
 }
@@ -197,6 +212,12 @@ func notFound(kind, id string) error {
 func (f *FakeElbClient) CreateEIP(_ context.Context, opts clients.ElbEIPCreateOpts) (*clients.ElbEIP, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := checkLimits("eip", opts.Name, ""); err != nil {
+		return nil, err
+	}
+	if err := checkLimits("bandwidth", opts.BandwidthName, ""); err != nil {
+		return nil, err
+	}
 	if err := f.record("CreateEIP", opts.Name, ""); err != nil {
 		return nil, err
 	}
@@ -248,6 +269,9 @@ func (f *FakeElbClient) DeleteEIP(_ context.Context, id string) error {
 func (f *FakeElbClient) CreateLoadBalancer(_ context.Context, opts clients.ElbLoadBalancerCreateOpts) (*clients.ElbLoadBalancer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := checkLimits("load balancer", opts.Name, opts.Description); err != nil {
+		return nil, err
+	}
 	if err := f.record("CreateLoadBalancer", opts.Name, ""); err != nil {
 		return nil, err
 	}
@@ -306,6 +330,9 @@ func (f *FakeElbClient) DeleteLoadBalancer(_ context.Context, id string) error {
 func (f *FakeElbClient) CreateListener(_ context.Context, opts clients.ElbListenerCreateOpts) (*clients.ElbListener, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := checkLimits("listener", opts.Name, opts.Description); err != nil {
+		return nil, err
+	}
 	if err := f.record("CreateListener", opts.Name, ""); err != nil {
 		return nil, err
 	}
@@ -359,6 +386,9 @@ func (f *FakeElbClient) DeleteListener(_ context.Context, id string) error {
 func (f *FakeElbClient) CreatePool(_ context.Context, opts clients.ElbPoolCreateOpts) (*clients.ElbPool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := checkLimits("pool", opts.Name, opts.Description); err != nil {
+		return nil, err
+	}
 	if err := f.record("CreatePool", opts.Name, ""); err != nil {
 		return nil, err
 	}
@@ -402,6 +432,9 @@ func (f *FakeElbClient) DeletePool(_ context.Context, id string) error {
 func (f *FakeElbClient) CreateMonitor(_ context.Context, opts clients.ElbMonitorCreateOpts) (*clients.ElbMonitor, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := checkLimits("monitor", opts.Name, ""); err != nil {
+		return nil, err
+	}
 	if err := f.record("CreateMonitor", opts.Name, ""); err != nil {
 		return nil, err
 	}
@@ -459,6 +492,9 @@ func (f *FakeElbClient) ListMembers(_ context.Context, poolID string) ([]clients
 func (f *FakeElbClient) CreateMember(_ context.Context, poolID string, opts clients.ElbMemberCreateOpts) (*clients.ElbMember, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := checkLimits("member", opts.Name, ""); err != nil {
+		return nil, err
+	}
 	if err := f.record("CreateMember", opts.Address, poolID); err != nil {
 		return nil, err
 	}

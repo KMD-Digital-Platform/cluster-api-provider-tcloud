@@ -117,8 +117,12 @@ func TestReconcileCreatesFromNothing(t *testing.T) {
 			"monitor":  {f.Monitors[st.MonitorID].Name, ""},
 		}
 		for kind, nd := range named {
-			if !strings.Contains(nd[0], testClusterName) {
-				t.Errorf("%s name %q lacks cluster name %q", kind, nd[0], testClusterName)
+			want := testClusterName
+			if kind == "eip" || kind == "monitor" {
+				want = testUID
+			}
+			if !strings.Contains(nd[0], want) {
+				t.Errorf("%s name %q lacks %q", kind, nd[0], want)
 			}
 		}
 		for _, kind := range []string{"lb", "listener", "pool"} {
@@ -346,3 +350,38 @@ func TestForeignObjectsAreNeverTouched(t *testing.T) {
 }
 
 var _ clients.ElbClient = (*FakeElbClient)(nil)
+
+func TestReconcileNamesAndDescriptionsStayWithinLimits(t *testing.T) {
+	long := strings.Repeat("n", 63) + "-" + strings.Repeat("c", 253)
+	tests := []struct {
+		name                string
+		clusterResourceName string
+	}{
+		{"tenant namespace and name", "ddip-computing-tenants-lkth-poc"},
+		{"longest namespace and name", long},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := NewFakeElbClient()
+			c := newTestCluster()
+			if err := newTestService(f).Reconcile(context.Background(), c, tt.clusterResourceName, noopPersist); err != nil {
+				t.Fatalf("Reconcile: %v", err)
+			}
+			for _, lb := range f.LBs {
+				if !strings.Contains(lb.Description, testUID) {
+					t.Errorf("lb description %q lacks the cluster uid", lb.Description)
+				}
+			}
+
+			c.Status.APIServerElb = nil
+			c.Status.APIServerManagedLoadBalancer = nil
+			f.Ops = nil
+			if err := newTestService(f).Reconcile(context.Background(), c, tt.clusterResourceName, noopPersist); err != nil {
+				t.Fatalf("adopting Reconcile: %v", err)
+			}
+			if got := hasCreateOp(f); len(got) != 0 {
+				t.Errorf("create ops after adoption = %v, want none", got)
+			}
+		})
+	}
+}
