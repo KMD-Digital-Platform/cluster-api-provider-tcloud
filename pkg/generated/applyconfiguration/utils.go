@@ -194,8 +194,14 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &apiv1beta2.AllocationPoolApplyConfiguration{}
 	case v1beta2.SchemeGroupVersion.WithKind("APIServer"):
 		return &apiv1beta2.APIServerApplyConfiguration{}
+	case v1beta2.SchemeGroupVersion.WithKind("APIServerElbStatus"):
+		return &apiv1beta2.APIServerElbStatusApplyConfiguration{}
 	case v1beta2.SchemeGroupVersion.WithKind("APIServerLoadBalancer"):
 		return &apiv1beta2.APIServerLoadBalancerApplyConfiguration{}
+	case v1beta2.SchemeGroupVersion.WithKind("APIServerLoadBalancerELB"):
+		return &apiv1beta2.APIServerLoadBalancerELBApplyConfiguration{}
+	case v1beta2.SchemeGroupVersion.WithKind("APIServerLoadBalancerELBEIP"):
+		return &apiv1beta2.APIServerLoadBalancerELBEIPApplyConfiguration{}
 	case v1beta2.SchemeGroupVersion.WithKind("APIServerLoadBalancerMonitor"):
 		return &apiv1beta2.APIServerLoadBalancerMonitorApplyConfiguration{}
 	case v1beta2.SchemeGroupVersion.WithKind("Bastion"):

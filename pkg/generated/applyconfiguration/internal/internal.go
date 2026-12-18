@@ -1793,6 +1793,21 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: port
       type:
         scalar: numeric
+- name: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.APIServerElbStatus
+  map:
+    fields:
+    - name: eipID
+      type:
+        scalar: string
+    - name: listenerID
+      type:
+        scalar: string
+    - name: monitorID
+      type:
+        scalar: string
+    - name: poolID
+      type:
+        scalar: string
 - name: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.APIServerLoadBalancer
   map:
     fields:
@@ -1811,6 +1826,12 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: availabilityZone
       type:
         scalar: string
+    - name: backend
+      type:
+        scalar: string
+    - name: elb
+      type:
+        namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.APIServerLoadBalancerELB
     - name: enabled
       type:
         scalar: boolean
@@ -1832,6 +1853,31 @@ var schemaYAML = typed.YAMLObject(`types:
           elementType:
             namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.SubnetParam
           elementRelationship: atomic
+- name: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.APIServerLoadBalancerELB
+  map:
+    fields:
+    - name: availabilityZones
+      type:
+        list:
+          elementType:
+            scalar: string
+          elementRelationship: associative
+    - name: eip
+      type:
+        namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.APIServerLoadBalancerELBEIP
+      default: {}
+    - name: vipSubnetCidrID
+      type:
+        scalar: string
+- name: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.APIServerLoadBalancerELBEIP
+  map:
+    fields:
+    - name: bandwidthShareType
+      type:
+        scalar: string
+    - name: bandwidthSize
+      type:
+        scalar: numeric
 - name: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.APIServerLoadBalancerMonitor
   map:
     fields:
@@ -2287,6 +2333,9 @@ var schemaYAML = typed.YAMLObject(`types:
 - name: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.OpenStackClusterStatus
   map:
     fields:
+    - name: apiServerElb
+      type:
+        namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.APIServerElbStatus
     - name: apiServerManagedLoadBalancer
       type:
         namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.LoadBalancer

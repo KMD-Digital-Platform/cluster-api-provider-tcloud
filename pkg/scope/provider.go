@@ -149,6 +149,9 @@ type providerScope struct {
 	providerClient     *gophercloud.ProviderClient
 	providerClientOpts *clientconfig.ClientOpts
 	projectID          string
+	cloud              clientconfig.Cloud
+	regionName         string
+	caCert             []byte
 }
 
 func NewProviderScope(cloud clientconfig.Cloud, regionName string, caCert []byte, logger logr.Logger) (Scope, error) {
@@ -161,6 +164,9 @@ func NewProviderScope(cloud clientconfig.Cloud, regionName string, caCert []byte
 		providerClient:     providerClient,
 		providerClientOpts: clientOpts,
 		projectID:          projectID,
+		cloud:              cloud,
+		regionName:         regionName,
+		caCert:             caCert,
 	}, nil
 }
 
@@ -214,6 +220,10 @@ func (s *providerScope) NewImageClient() (clients.ImageClient, error) {
 
 func (s *providerScope) NewLbClient() (clients.LbClient, error) {
 	return clients.NewLbClient(s.providerClient, s.providerClientOpts)
+}
+
+func (s *providerScope) NewElbClient() (clients.ElbClient, error) {
+	return clients.NewElbClient(s.cloud, s.regionName, s.caCert)
 }
 
 func (s *providerScope) ExtractToken() (*tokens.Token, error) {

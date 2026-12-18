@@ -414,7 +414,10 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta1.ValueSpec":                                  schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta1_ValueSpec(ref),
 		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta1.VolumeAvailabilityZone":                     schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta1_VolumeAvailabilityZone(ref),
 		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServer":                                  schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServer(ref),
+		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerElbStatus":                         schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerElbStatus(ref),
 		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancer":                      schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerLoadBalancer(ref),
+		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerELB":                   schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerLoadBalancerELB(ref),
+		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerELBEIP":                schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerLoadBalancerELBEIP(ref),
 		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerMonitor":               schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerLoadBalancerMonitor(ref),
 		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.AdditionalBlockDevice":                      schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_AdditionalBlockDevice(ref),
 		"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.AddressPair":                                schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_AddressPair(ref),
@@ -22073,6 +22076,47 @@ func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServer(ref c
 	}
 }
 
+func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerElbStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "APIServerElbStatus holds the ids of the ELB v3 parts the fork created for the cluster.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"eipID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "eipID is the ID of the elastic IP the fork created.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"listenerID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "listenerID is the ID of the listener the fork created.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"poolID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "poolID is the ID of the pool the fork created.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"monitorID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "monitorID is the ID of the health monitor the fork created.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
 func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerLoadBalancer(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -22175,11 +22219,101 @@ func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerLoadBa
 							Ref:         ref("sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerMonitor"),
 						},
 					},
+					"backend": {
+						SchemaProps: spec.SchemaProps{
+							Description: "backend selects the load balancer implementation. When empty the Octavia path is used, unchanged.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"elb": {
+						SchemaProps: spec.SchemaProps{
+							Description: "elb configures the T Cloud ELB v3 load balancer. Required when backend is elbv3.",
+							Ref:         ref("sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerELB"),
+						},
+					},
 				},
 			},
 		},
 		Dependencies: []string{
-			"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerMonitor", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.NetworkParam", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.SubnetParam"},
+			"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerELB", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerMonitor", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.NetworkParam", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.SubnetParam"},
+	}
+}
+
+func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerLoadBalancerELB(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "APIServerLoadBalancerELB configures the T Cloud ELB v3 API load balancer.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"availabilityZones": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-type": "set",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "availabilityZones lists the availability zones the load balancer is created in.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"string"},
+										Format: "",
+									},
+								},
+							},
+						},
+					},
+					"vipSubnetCidrID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "vipSubnetCidrID is the ID of the subnet the load balancer VIP and its members are on.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"eip": {
+						SchemaProps: spec.SchemaProps{
+							Description: "eip configures the elastic IP the fork creates for the load balancer.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerELBEIP"),
+						},
+					},
+				},
+				Required: []string{"availabilityZones", "vipSubnetCidrID", "eip"},
+			},
+		},
+		Dependencies: []string{
+			"sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerLoadBalancerELBEIP"},
+	}
+}
+
+func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_APIServerLoadBalancerELBEIP(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "APIServerLoadBalancerELBEIP configures the bandwidth of the load balancer's elastic IP.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"bandwidthSize": {
+						SchemaProps: spec.SchemaProps{
+							Description: "bandwidthSize is the bandwidth in Mbit/s.",
+							Type:        []string{"integer"},
+							Format:      "int32",
+						},
+					},
+					"bandwidthShareType": {
+						SchemaProps: spec.SchemaProps{
+							Description: "bandwidthShareType is PER (dedicated) or WHOLE (shared).",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+				Required: []string{"bandwidthSize"},
+			},
+		},
 	}
 }
 
@@ -23695,6 +23829,12 @@ func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_OpenStackCluste
 							Ref:         ref("sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.LoadBalancer"),
 						},
 					},
+					"apiServerElb": {
+						SchemaProps: spec.SchemaProps{
+							Description: "apiServerElb holds the ids of the ELB v3 parts the fork created, when backend is elbv3.",
+							Ref:         ref("sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerElbStatus"),
+						},
+					},
 					"failureDomains": {
 						VendorExtensible: spec.VendorExtensible{
 							Extensions: spec.Extensions{
@@ -23744,7 +23884,7 @@ func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_OpenStackCluste
 			},
 		},
 		Dependencies: []string{
-			metav1.Condition{}.OpenAPIModelName(), "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.BastionStatus", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.ClusterInitialization", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.LoadBalancer", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.NetworkStatus", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.NetworkStatusWithSubnets", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.Router", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.SecurityGroupStatus", "sigs.k8s.io/cluster-api/api/core/v1beta2.FailureDomain"},
+			metav1.Condition{}.OpenAPIModelName(), "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.APIServerElbStatus", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.BastionStatus", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.ClusterInitialization", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.LoadBalancer", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.NetworkStatus", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.NetworkStatusWithSubnets", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.Router", "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.SecurityGroupStatus", "sigs.k8s.io/cluster-api/api/core/v1beta2.FailureDomain"},
 	}
 }
 

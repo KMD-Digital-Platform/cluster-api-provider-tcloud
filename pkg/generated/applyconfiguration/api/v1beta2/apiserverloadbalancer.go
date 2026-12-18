@@ -18,6 +18,10 @@ limitations under the License.
 
 package v1beta2
 
+import (
+	apiv1beta2 "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2"
+)
+
 // APIServerLoadBalancerApplyConfiguration represents a declarative configuration of the APIServerLoadBalancer type for use
 // with apply.
 type APIServerLoadBalancerApplyConfiguration struct {
@@ -49,6 +53,11 @@ type APIServerLoadBalancerApplyConfiguration struct {
 	Flavor *string `json:"flavor,omitempty"`
 	// monitor contains configuration for the load balancer health monitor.
 	Monitor *APIServerLoadBalancerMonitorApplyConfiguration `json:"monitor,omitempty"`
+	// backend selects the load balancer implementation. When empty the
+	// Octavia path is used, unchanged.
+	Backend *apiv1beta2.APIServerLoadBalancerBackend `json:"backend,omitempty"`
+	// elb configures the T Cloud ELB v3 load balancer. Required when backend is elbv3.
+	ELB *APIServerLoadBalancerELBApplyConfiguration `json:"elb,omitempty"`
 }
 
 // APIServerLoadBalancerApplyConfiguration constructs a declarative configuration of the APIServerLoadBalancer type for use with
@@ -135,5 +144,21 @@ func (b *APIServerLoadBalancerApplyConfiguration) WithFlavor(value string) *APIS
 // If called multiple times, the Monitor field is set to the value of the last call.
 func (b *APIServerLoadBalancerApplyConfiguration) WithMonitor(value *APIServerLoadBalancerMonitorApplyConfiguration) *APIServerLoadBalancerApplyConfiguration {
 	b.Monitor = value
+	return b
+}
+
+// WithBackend sets the Backend field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the Backend field is set to the value of the last call.
+func (b *APIServerLoadBalancerApplyConfiguration) WithBackend(value apiv1beta2.APIServerLoadBalancerBackend) *APIServerLoadBalancerApplyConfiguration {
+	b.Backend = &value
+	return b
+}
+
+// WithELB sets the ELB field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the ELB field is set to the value of the last call.
+func (b *APIServerLoadBalancerApplyConfiguration) WithELB(value *APIServerLoadBalancerELBApplyConfiguration) *APIServerLoadBalancerApplyConfiguration {
+	b.ELB = value
 	return b
 }

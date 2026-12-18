@@ -2367,6 +2367,58 @@ spec:
                                   that will be used to create the APIServerLoadBalancer
                                   Spec.
                                 type: string
+                              backend:
+                                description: |-
+                                  backend selects the load balancer implementation. When empty the
+                                  Octavia path is used, unchanged.
+                                enum:
+                                - octavia
+                                - elbv3
+                                type: string
+                              elb:
+                                description: elb configures the T Cloud ELB v3 load
+                                  balancer. Required when backend is elbv3.
+                                properties:
+                                  availabilityZones:
+                                    description: availabilityZones lists the availability
+                                      zones the load balancer is created in.
+                                    items:
+                                      type: string
+                                    minItems: 1
+                                    type: array
+                                    x-kubernetes-list-type: set
+                                  eip:
+                                    description: eip configures the elastic IP the
+                                      fork creates for the load balancer.
+                                    properties:
+                                      bandwidthShareType:
+                                        default: PER
+                                        description: bandwidthShareType is PER (dedicated)
+                                          or WHOLE (shared).
+                                        enum:
+                                        - PER
+                                        - WHOLE
+                                        type: string
+                                      bandwidthSize:
+                                        description: bandwidthSize is the bandwidth
+                                          in Mbit/s.
+                                        format: int32
+                                        minimum: 1
+                                        type: integer
+                                    required:
+                                    - bandwidthSize
+                                    type: object
+                                  vipSubnetCidrID:
+                                    description: vipSubnetCidrID is the ID of the
+                                      subnet the load balancer VIP and its members
+                                      are on.
+                                    minLength: 1
+                                    type: string
+                                required:
+                                - availabilityZones
+                                - eip
+                                - vipSubnetCidrID
+                                type: object
                               enabled:
                                 default: true
                                 description: |-
@@ -2617,6 +2669,10 @@ spec:
                                 type: array
                                 x-kubernetes-list-type: atomic
                             type: object
+                            x-kubernetes-validations:
+                            - message: elb is required when backend is elbv3
+                              rule: '!has(self.backend) || self.backend != ''elbv3''
+                                || has(self.elb)'
                           port:
                             description: |-
                               port is the port on which the API server listener will be created.

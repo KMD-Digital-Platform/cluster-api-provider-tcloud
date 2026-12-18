@@ -232,6 +232,10 @@ type OpenStackClusterStatus struct {
 	// +optional
 	APIServerManagedLoadBalancer *LoadBalancer `json:"apiServerManagedLoadBalancer,omitempty"`
 
+	// apiServerElb holds the ids of the ELB v3 parts the fork created, when backend is elbv3.
+	// +optional
+	APIServerElb *APIServerElbStatus `json:"apiServerElb,omitempty"`
+
 	// failureDomains represent OpenStack availability zones
 	// +listType=map
 	// +listMapKey=name

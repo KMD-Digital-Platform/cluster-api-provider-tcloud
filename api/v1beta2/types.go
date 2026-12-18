@@ -811,6 +811,22 @@ type Router struct {
 	IPs []string `json:"ips,omitempty"`
 }
 
+// APIServerElbStatus holds the ids of the ELB v3 parts the fork created for the cluster.
+type APIServerElbStatus struct {
+	// eipID is the ID of the elastic IP the fork created.
+	// +optional
+	EIPID string `json:"eipID,omitempty"`
+	// listenerID is the ID of the listener the fork created.
+	// +optional
+	ListenerID string `json:"listenerID,omitempty"`
+	// poolID is the ID of the pool the fork created.
+	// +optional
+	PoolID string `json:"poolID,omitempty"`
+	// monitorID is the ID of the health monitor the fork created.
+	// +optional
+	MonitorID string `json:"monitorID,omitempty"`
+}
+
 // LoadBalancer represents basic information about the associated OpenStack LoadBalancer.
 type LoadBalancer struct {
 	// name is the name of the load balancer.
@@ -996,6 +1012,7 @@ func (b *Bastion) IsEnabled() bool {
 	return b.Enabled == nil || *b.Enabled
 }
 
+// +kubebuilder:validation:XValidation:rule="!has(self.backend) || self.backend != 'elbv3' || has(self.elb)",message="elb is required when backend is elbv3"
 type APIServerLoadBalancer struct {
 	// enabled defines whether a load balancer should be created. This value
 	// defaults to true if an APIServerLoadBalancer is given.
@@ -1047,6 +1064,58 @@ type APIServerLoadBalancer struct {
 	// monitor contains configuration for the load balancer health monitor.
 	// +optional
 	Monitor *APIServerLoadBalancerMonitor `json:"monitor,omitempty"`
+
+	// backend selects the load balancer implementation. When empty the
+	// Octavia path is used, unchanged.
+	// +optional
+	Backend APIServerLoadBalancerBackend `json:"backend,omitempty"`
+
+	// elb configures the T Cloud ELB v3 load balancer. Required when backend is elbv3.
+	// +optional
+	ELB *APIServerLoadBalancerELB `json:"elb,omitempty"`
+}
+
+// APIServerLoadBalancerBackend names a load balancer implementation.
+// +kubebuilder:validation:Enum:=octavia;elbv3
+type APIServerLoadBalancerBackend string
+
+const (
+	// APIServerLoadBalancerBackendOctavia is the OpenStack Octavia load balancer.
+	APIServerLoadBalancerBackendOctavia APIServerLoadBalancerBackend = "octavia"
+	// APIServerLoadBalancerBackendELBv3 is the T Cloud ELB v3 load balancer.
+	APIServerLoadBalancerBackendELBv3 APIServerLoadBalancerBackend = "elbv3"
+)
+
+// APIServerLoadBalancerELB configures the T Cloud ELB v3 API load balancer.
+type APIServerLoadBalancerELB struct {
+	// availabilityZones lists the availability zones the load balancer is created in.
+	// +required
+	// +kubebuilder:validation:MinItems=1
+	// +listType=set
+	AvailabilityZones []string `json:"availabilityZones,omitempty"`
+
+	// vipSubnetCidrID is the ID of the subnet the load balancer VIP and its members are on.
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	VIPSubnetCidrID string `json:"vipSubnetCidrID,omitempty"`
+
+	// eip configures the elastic IP the fork creates for the load balancer.
+	// +required
+	EIP APIServerLoadBalancerELBEIP `json:"eip,omitempty,omitzero"`
+}
+
+// APIServerLoadBalancerELBEIP configures the bandwidth of the load balancer's elastic IP.
+type APIServerLoadBalancerELBEIP struct {
+	// bandwidthSize is the bandwidth in Mbit/s.
+	// +required
+	// +kubebuilder:validation:Minimum=1
+	BandwidthSize int32 `json:"bandwidthSize,omitempty"`
+
+	// bandwidthShareType is PER (dedicated) or WHOLE (shared).
+	// +optional
+	// +kubebuilder:default:=PER
+	// +kubebuilder:validation:Enum:=PER;WHOLE
+	BandwidthShareType string `json:"bandwidthShareType,omitempty"`
 }
 
 // APIServerLoadBalancerMonitor contains configuration for the load balancer health monitor.

@@ -18,6 +18,7 @@ package scope
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -38,6 +39,7 @@ type MockScopeFactory struct {
 	VolumeClient  *mock.MockVolumeClient
 	ImageClient   *mock.MockImageClient
 	LbClient      *mock.MockLbClient
+	ElbClient     clients.ElbClient
 
 	projectID              string
 	clientScopeCreateError error
@@ -89,6 +91,13 @@ func (f *MockScopeFactory) NewNetworkClient() (clients.NetworkClient, error) {
 
 func (f *MockScopeFactory) NewLbClient() (clients.LbClient, error) {
 	return f.LbClient, nil
+}
+
+func (f *MockScopeFactory) NewElbClient() (clients.ElbClient, error) {
+	if f.ElbClient == nil {
+		return nil, errors.New("MockScopeFactory.ElbClient is not set")
+	}
+	return f.ElbClient, nil
 }
 
 func (f *MockScopeFactory) ProjectID() string {

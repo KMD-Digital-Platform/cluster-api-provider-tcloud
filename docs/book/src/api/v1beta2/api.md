@@ -922,6 +922,73 @@ If not specified, no load balancer will be created.</p>
 </tr>
 </tbody>
 </table>
+<h3 id="infrastructure.cluster.x-k8s.io/v1beta2.APIServerElbStatus">APIServerElbStatus
+</h3>
+<p>
+(<em>Appears on:</em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.OpenStackClusterStatus">OpenStackClusterStatus</a>)
+</p>
+<p>
+<p>APIServerElbStatus holds the ids of the ELB v3 parts the fork created for the cluster.</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>eipID</code><br/>
+<em>
+string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>eipID is the ID of the elastic IP the fork created.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>listenerID</code><br/>
+<em>
+string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>listenerID is the ID of the listener the fork created.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>poolID</code><br/>
+<em>
+string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>poolID is the ID of the pool the fork created.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>monitorID</code><br/>
+<em>
+string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>monitorID is the ID of the health monitor the fork created.</p>
+</td>
+</tr>
+</tbody>
+</table>
 <h3 id="infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancer">APIServerLoadBalancer
 </h3>
 <p>
@@ -1059,6 +1126,155 @@ APIServerLoadBalancerMonitor
 <td>
 <em>(Optional)</em>
 <p>monitor contains configuration for the load balancer health monitor.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>backend</code><br/>
+<em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancerBackend">
+APIServerLoadBalancerBackend
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>backend selects the load balancer implementation. When empty the
+Octavia path is used, unchanged.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>elb</code><br/>
+<em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancerELB">
+APIServerLoadBalancerELB
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>elb configures the T Cloud ELB v3 load balancer. Required when backend is elbv3.</p>
+</td>
+</tr>
+</tbody>
+</table>
+<h3 id="infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancerBackend">APIServerLoadBalancerBackend
+(<code>string</code> alias)</p></h3>
+<p>
+(<em>Appears on:</em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancer">APIServerLoadBalancer</a>)
+</p>
+<p>
+<p>APIServerLoadBalancerBackend names a load balancer implementation.</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody><tr><td><p>&#34;elbv3&#34;</p></td>
+<td><p>APIServerLoadBalancerBackendELBv3 is the T Cloud ELB v3 load balancer.</p>
+</td>
+</tr><tr><td><p>&#34;octavia&#34;</p></td>
+<td><p>APIServerLoadBalancerBackendOctavia is the OpenStack Octavia load balancer.</p>
+</td>
+</tr></tbody>
+</table>
+<h3 id="infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancerELB">APIServerLoadBalancerELB
+</h3>
+<p>
+(<em>Appears on:</em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancer">APIServerLoadBalancer</a>)
+</p>
+<p>
+<p>APIServerLoadBalancerELB configures the T Cloud ELB v3 API load balancer.</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>availabilityZones</code><br/>
+<em>
+[]string
+</em>
+</td>
+<td>
+<p>availabilityZones lists the availability zones the load balancer is created in.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>vipSubnetCidrID</code><br/>
+<em>
+string
+</em>
+</td>
+<td>
+<p>vipSubnetCidrID is the ID of the subnet the load balancer VIP and its members are on.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>eip,omitempty,omitzero</code><br/>
+<em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancerELBEIP">
+APIServerLoadBalancerELBEIP
+</a>
+</em>
+</td>
+<td>
+<p>eip configures the elastic IP the fork creates for the load balancer.</p>
+</td>
+</tr>
+</tbody>
+</table>
+<h3 id="infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancerELBEIP">APIServerLoadBalancerELBEIP
+</h3>
+<p>
+(<em>Appears on:</em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.APIServerLoadBalancerELB">APIServerLoadBalancerELB</a>)
+</p>
+<p>
+<p>APIServerLoadBalancerELBEIP configures the bandwidth of the load balancer&rsquo;s elastic IP.</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<code>bandwidthSize</code><br/>
+<em>
+int32
+</em>
+</td>
+<td>
+<p>bandwidthSize is the bandwidth in Mbit/s.</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>bandwidthShareType</code><br/>
+<em>
+string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>bandwidthShareType is PER (dedicated) or WHOLE (shared).</p>
 </td>
 </tr>
 </tbody>
@@ -3038,6 +3254,20 @@ LoadBalancer
 <td>
 <em>(Optional)</em>
 <p>apiServerManagedLoadBalancer describes the api server load balancer if one exists</p>
+</td>
+</tr>
+<tr>
+<td>
+<code>apiServerElb</code><br/>
+<em>
+<a href="#infrastructure.cluster.x-k8s.io/v1beta2.APIServerElbStatus">
+APIServerElbStatus
+</a>
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>apiServerElb holds the ids of the ELB v3 parts the fork created, when backend is elbv3.</p>
 </td>
 </tr>
 <tr>
