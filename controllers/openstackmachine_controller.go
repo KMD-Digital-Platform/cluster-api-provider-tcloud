@@ -267,7 +267,7 @@ func (r *OpenStackMachineReconciler) reconcileDelete(ctx context.Context, scope 
 		}
 		res, err := syncELBv3Members(ctx, scope, r.Client, cluster, openStackCluster, &currentMachine{
 			name:     machine.Name,
-			ip:       machineInternalIP(openStackMachine),
+			ip:       memberIP(openStackMachine),
 			ready:    true,
 			deleting: true,
 		})
@@ -859,9 +859,10 @@ func (r *OpenStackMachineReconciler) reconcileAPIServerLoadBalancer(ctx context.
 		if err != nil {
 			return err
 		}
+		recordMemberIP(openStackMachine, instanceNS.IP(openStackCluster.Status.Network.Name))
 		_, err = syncELBv3Members(ctx, scope, r.Client, cluster, openStackCluster, &currentMachine{
 			name:  machine.Name,
-			ip:    instanceNS.IP(openStackCluster.Status.Network.Name),
+			ip:    memberIP(openStackMachine),
 			ready: true,
 		})
 		if err != nil {

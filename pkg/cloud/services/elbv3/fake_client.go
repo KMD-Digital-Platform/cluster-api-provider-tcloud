@@ -201,7 +201,7 @@ func (f *FakeElbClient) CreateEIP(_ context.Context, opts clients.ElbEIPCreateOp
 		return nil, err
 	}
 	id := f.newID("eip")
-	e := &clients.ElbEIP{ID: id, Address: fmt.Sprintf("203.0.113.%d", f.nextID)}
+	e := &clients.ElbEIP{ID: id, Name: opts.Name, Address: fmt.Sprintf("203.0.113.%d", f.nextID)}
 	f.EIPs[id] = e
 	return e, nil
 }
@@ -217,6 +217,19 @@ func (f *FakeElbClient) GetEIP(_ context.Context, id string) (*clients.ElbEIP, e
 		return nil, notFound("eip", id)
 	}
 	return e, nil
+}
+
+func (f *FakeElbClient) ListEIPs(_ context.Context) ([]clients.ElbEIP, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record("ListEIPs", "", ""); err != nil {
+		return nil, err
+	}
+	out := make([]clients.ElbEIP, 0, len(f.EIPs))
+	for _, e := range f.EIPs {
+		out = append(out, *e)
+	}
+	return out, nil
 }
 
 func (f *FakeElbClient) DeleteEIP(_ context.Context, id string) error {
@@ -264,6 +277,19 @@ func (f *FakeElbClient) GetLoadBalancer(_ context.Context, id string) (*clients.
 	return lb, nil
 }
 
+func (f *FakeElbClient) ListLoadBalancers(_ context.Context) ([]clients.ElbLoadBalancer, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record("ListLoadBalancers", "", ""); err != nil {
+		return nil, err
+	}
+	out := make([]clients.ElbLoadBalancer, 0, len(f.LBs))
+	for _, lb := range f.LBs {
+		out = append(out, *lb)
+	}
+	return out, nil
+}
+
 func (f *FakeElbClient) DeleteLoadBalancer(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -300,6 +326,21 @@ func (f *FakeElbClient) GetListener(_ context.Context, id string) (*clients.ElbL
 		return nil, notFound("listener", id)
 	}
 	return l, nil
+}
+
+func (f *FakeElbClient) ListListeners(_ context.Context, loadBalancerID string) ([]clients.ElbListener, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record("ListListeners", loadBalancerID, ""); err != nil {
+		return nil, err
+	}
+	var out []clients.ElbListener
+	for _, l := range f.Listeners {
+		if l.LoadBalancerID == loadBalancerID {
+			out = append(out, *l)
+		}
+	}
+	return out, nil
 }
 
 func (f *FakeElbClient) DeleteListener(_ context.Context, id string) error {

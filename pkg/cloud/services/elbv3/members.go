@@ -48,10 +48,12 @@ type RemoveAction struct {
 
 // Plan is the ordered result of PlanMembers: execute Add before Remove.
 // Blocked names the deleting Machines whose member is not removable yet.
+// OrphansSkipped is set when members matching no Machine were kept because a control-plane view has no IP.
 type Plan struct {
-	Add     []AddAction
-	Remove  []RemoveAction
-	Blocked []string
+	Add            []AddAction
+	Remove         []RemoveAction
+	Blocked        []string
+	OrphansSkipped bool
 }
 
 // PlanMembers is pure. members are the members of the fork's own pool.
@@ -77,8 +79,12 @@ func PlanMembers(machines []MachineView, members []clients.ElbMember, clusterDel
 	}
 
 	floor := 0
+	unknownIP := false
 	added := map[string]bool{}
 	for _, m := range machines {
+		if m.IP == "" {
+			unknownIP = true
+		}
 		if m.IP == "" || !m.Ready || m.Deleting {
 			continue
 		}
@@ -96,7 +102,10 @@ func PlanMembers(machines []MachineView, members []clients.ElbMember, clusterDel
 		case clusterDeleting:
 			plan.Remove = append(plan.Remove, RemoveAction{Member: mem, Machine: m.Name})
 		case !matched:
-			if len(machines) > 0 {
+			switch {
+			case unknownIP:
+				plan.OrphansSkipped = true
+			case floor > 0:
 				plan.Remove = append(plan.Remove, RemoveAction{Member: mem})
 			}
 		case m.Deleting:
@@ -113,9 +122,10 @@ func PlanMembers(machines []MachineView, members []clients.ElbMember, clusterDel
 
 // MemberSyncResult reports one SyncMembers pass.
 type MemberSyncResult struct {
-	Added   []string
-	Removed []string
-	Blocked []string
+	Added          []string
+	Removed        []string
+	Blocked        []string
+	OrphansSkipped bool
 }
 
 // MachineBlocked reports whether the named Machine's member is still in the pool.
@@ -147,6 +157,10 @@ func (s *Service) SyncMembers(ctx context.Context, openStackCluster *infrav1.Ope
 	}
 	plan := PlanMembers(machines, members, clusterDeleting)
 	res.Blocked = plan.Blocked
+	res.OrphansSkipped = plan.OrphansSkipped
+	if plan.OrphansSkipped {
+		s.logger.Info("Keeping members that match no Machine: a control plane Machine has no member IP yet", "pool", poolID)
+	}
 	for _, a := range plan.Add {
 		_, err := s.client.CreateMember(ctx, poolID, clients.ElbMemberCreateOpts{
 			Name:         openStackCluster.Name + "-" + a.Machine,

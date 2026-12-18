@@ -148,22 +148,34 @@ func TestReconcileRecreatesMissingParts(t *testing.T) {
 		oldID  func(st infrav1.APIServerElbStatus, lb string) string
 	}{
 		{
-			name:   "load balancer",
-			remove: func(f *FakeElbClient, _ infrav1.APIServerElbStatus, lb string) { delete(f.LBs, lb) },
+			name: "load balancer",
+			remove: func(f *FakeElbClient, st infrav1.APIServerElbStatus, lb string) {
+				delete(f.LBs, lb)
+				delete(f.Listeners, st.ListenerID)
+				delete(f.Pools, st.PoolID)
+				delete(f.Monitors, st.MonitorID)
+			},
 			wantOp: "CreateLoadBalancer",
 			newID:  lbID,
 			oldID:  func(_ infrav1.APIServerElbStatus, lb string) string { return lb },
 		},
 		{
-			name:   "listener",
-			remove: func(f *FakeElbClient, st infrav1.APIServerElbStatus, _ string) { delete(f.Listeners, st.ListenerID) },
+			name: "listener",
+			remove: func(f *FakeElbClient, st infrav1.APIServerElbStatus, _ string) {
+				delete(f.Listeners, st.ListenerID)
+				delete(f.Pools, st.PoolID)
+				delete(f.Monitors, st.MonitorID)
+			},
 			wantOp: "CreateListener",
 			newID:  func(c *infrav1.OpenStackCluster) string { return elbStatus(c).ListenerID },
 			oldID:  func(st infrav1.APIServerElbStatus, _ string) string { return st.ListenerID },
 		},
 		{
-			name:   "pool",
-			remove: func(f *FakeElbClient, st infrav1.APIServerElbStatus, _ string) { delete(f.Pools, st.PoolID) },
+			name: "pool",
+			remove: func(f *FakeElbClient, st infrav1.APIServerElbStatus, _ string) {
+				delete(f.Pools, st.PoolID)
+				delete(f.Monitors, st.MonitorID)
+			},
 			wantOp: "CreatePool",
 			newID:  func(c *infrav1.OpenStackCluster) string { return elbStatus(c).PoolID },
 			oldID:  func(st infrav1.APIServerElbStatus, _ string) string { return st.PoolID },

@@ -29,11 +29,19 @@ import (
 	"sigs.k8s.io/cluster-api-provider-openstack/pkg/clients"
 )
 
-const testClusterName = "kmd-cluster"
+const (
+	testClusterName = "kmd-cluster"
+	testUID         = "6f1c0a52-0000-4000-8000-000000000001"
+)
+
+var (
+	testMarker = marker(testClusterName, testUID)
+	testPart   = partName(testClusterName, testUID)
+)
 
 func newTestCluster() *infrav1.OpenStackCluster {
 	return &infrav1.OpenStackCluster{
-		ObjectMeta: metav1.ObjectMeta{Name: testClusterName, Namespace: "ns"},
+		ObjectMeta: metav1.ObjectMeta{Name: testClusterName, Namespace: "ns", UID: testUID},
 		Spec: infrav1.OpenStackClusterSpec{
 			APIServer: &infrav1.APIServer{
 				ManagedLoadBalancer: &infrav1.APIServerLoadBalancer{
@@ -73,23 +81,23 @@ func lbID(c *infrav1.OpenStackCluster) string {
 func seedOwn(t *testing.T, f *FakeElbClient, c *infrav1.OpenStackCluster) {
 	t.Helper()
 	ctx := context.Background()
-	eip, err := f.CreateEIP(ctx, clients.ElbEIPCreateOpts{Name: testClusterName})
+	eip, err := f.CreateEIP(ctx, clients.ElbEIPCreateOpts{Name: testPart})
 	if err != nil {
 		t.Fatalf("seed eip: %v", err)
 	}
-	lb, err := f.CreateLoadBalancer(ctx, clients.ElbLoadBalancerCreateOpts{Name: testClusterName, Description: testClusterName, PublicIPIDs: []string{eip.ID}})
+	lb, err := f.CreateLoadBalancer(ctx, clients.ElbLoadBalancerCreateOpts{Name: testClusterName, Description: testMarker, PublicIPIDs: []string{eip.ID}})
 	if err != nil {
 		t.Fatalf("seed lb: %v", err)
 	}
-	l, err := f.CreateListener(ctx, clients.ElbListenerCreateOpts{Name: testClusterName, LoadBalancerID: lb.ID, ProtocolPort: APIServerPort})
+	l, err := f.CreateListener(ctx, clients.ElbListenerCreateOpts{Name: testClusterName, Description: testMarker, LoadBalancerID: lb.ID, ProtocolPort: APIServerPort})
 	if err != nil {
 		t.Fatalf("seed listener: %v", err)
 	}
-	p, err := f.CreatePool(ctx, clients.ElbPoolCreateOpts{Name: testClusterName, ListenerID: l.ID})
+	p, err := f.CreatePool(ctx, clients.ElbPoolCreateOpts{Name: testClusterName, Description: testMarker, ListenerID: l.ID})
 	if err != nil {
 		t.Fatalf("seed pool: %v", err)
 	}
-	m, err := f.CreateMonitor(ctx, clients.ElbMonitorCreateOpts{Name: testClusterName, PoolID: p.ID})
+	m, err := f.CreateMonitor(ctx, clients.ElbMonitorCreateOpts{Name: testPart, PoolID: p.ID})
 	if err != nil {
 		t.Fatalf("seed monitor: %v", err)
 	}

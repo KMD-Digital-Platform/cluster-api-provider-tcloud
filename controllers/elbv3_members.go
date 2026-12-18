@@ -20,10 +20,10 @@ import (
 	"context"
 	"fmt"
 
-	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/collections"
+	"sigs.k8s.io/cluster-api/util/conditions"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	infrav1 "sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2"
@@ -39,13 +39,21 @@ type currentMachine struct {
 	deleting bool
 }
 
-func machineInternalIP(osm *infrav1.OpenStackMachine) string {
-	for _, a := range osm.Status.Addresses {
-		if a.Type == corev1.NodeInternalIP {
-			return a.Address
-		}
+const elbMemberIPAnnotation = "infrastructure.cluster.x-k8s.io/elb-member-ip"
+
+// memberIP is the only reader of a Machine's member IP: the address the add path recorded on the OpenStackMachine.
+func memberIP(osm *infrav1.OpenStackMachine) string {
+	return osm.Annotations[elbMemberIPAnnotation]
+}
+
+func recordMemberIP(osm *infrav1.OpenStackMachine, ip string) {
+	if ip == "" {
+		return
 	}
-	return ""
+	if osm.Annotations == nil {
+		osm.Annotations = map[string]string{}
+	}
+	osm.Annotations[elbMemberIPAnnotation] = ip
 }
 
 func elbv3MachineViews(ctx context.Context, c client.Reader, cluster *clusterv1.Cluster, cur *currentMachine) ([]elbv3.MachineView, error) {
@@ -69,8 +77,8 @@ func elbv3MachineViews(ctx context.Context, c client.Reader, cluster *clusterv1.
 		case err != nil:
 			return nil, fmt.Errorf("get OpenStackMachine for Machine %s: %w", m.Name, err)
 		default:
-			view.IP = machineInternalIP(osm)
-			view.Ready = osm.Status.Initialization != nil && osm.Status.Initialization.Provisioned
+			view.IP = memberIP(osm)
+			view.Ready = conditions.IsTrue(m, clusterv1.ReadyCondition)
 			view.Deleting = view.Deleting || !osm.DeletionTimestamp.IsZero()
 		}
 		views = append(views, view)

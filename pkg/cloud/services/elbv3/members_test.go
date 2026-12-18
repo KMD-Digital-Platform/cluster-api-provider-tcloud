@@ -276,3 +276,82 @@ func TestSyncMembers(t *testing.T) {
 		}
 	})
 }
+
+func TestPlanMembersOrphanRemovalGuards(t *testing.T) {
+	stale := clients.ElbMember{ID: "stale", Address: "10.9.9.9", ProtocolPort: APIServerPort}
+	own := clients.ElbMember{ID: "a", Address: "10.0.0.1", ProtocolPort: APIServerPort}
+	tests := []struct {
+		name            string
+		machines        []MachineView
+		clusterDeleting bool
+		wantRemove      []string
+		wantSkipped     bool
+	}{
+		{
+			name: "a control plane view without an IP blocks orphan removal",
+			machines: []MachineView{
+				{Name: "m1", IP: "10.0.0.1", Ready: true},
+				{Name: "m2", Ready: true},
+			},
+			wantSkipped: true,
+		},
+		{
+			name:     "orphan removal keeps the Ready floor",
+			machines: []MachineView{{Name: "m1", IP: "10.0.0.1"}},
+		},
+		{
+			name:     "orphan removal keeps the Ready floor when the only machine is deleting",
+			machines: []MachineView{{Name: "m1", IP: "10.0.0.1", Ready: true, Deleting: true}},
+		},
+		{
+			name:       "orphan is removed when a Ready machine holds the floor",
+			machines:   []MachineView{{Name: "m1", IP: "10.0.0.1", Ready: true}},
+			wantRemove: []string{"stale"},
+		},
+		{
+			name:            "cluster deleting removes orphans without the floor",
+			machines:        []MachineView{{Name: "m1", Ready: true}},
+			clusterDeleting: true,
+			wantRemove:      []string{"a", "stale"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan := PlanMembers(tt.machines, []clients.ElbMember{own, stale}, tt.clusterDeleting)
+			var gotRemove []string
+			for _, r := range plan.Remove {
+				if r.Member.ID == "stale" || tt.clusterDeleting {
+					gotRemove = append(gotRemove, r.Member.ID)
+				}
+			}
+			if !equalSet(gotRemove, tt.wantRemove) {
+				t.Errorf("remove = %v, want %v", gotRemove, tt.wantRemove)
+			}
+			if plan.OrphansSkipped != tt.wantSkipped {
+				t.Errorf("OrphansSkipped = %v, want %v", plan.OrphansSkipped, tt.wantSkipped)
+			}
+		})
+	}
+}
+
+func TestSyncMembersSkipsOrphansWhileAViewHasNoIP(t *testing.T) {
+	f := NewFakeElbClient()
+	c := newTestCluster()
+	seedOwn(t, f, c)
+	pool := elbStatus(c).PoolID
+	seedMember(t, f, pool, "stale", "10.9.9.9")
+
+	res, err := newTestService(f).SyncMembers(context.Background(), c, []MachineView{
+		{Name: "m1", IP: "10.0.0.1", Ready: true},
+		{Name: "m2", Ready: true},
+	}, false)
+	if err != nil {
+		t.Fatalf("SyncMembers: %v", err)
+	}
+	if !res.OrphansSkipped {
+		t.Errorf("OrphansSkipped = false, want true")
+	}
+	if n := len(f.OpsNamed("DeleteMember")); n != 0 {
+		t.Errorf("DeleteMember ops = %d, want 0", n)
+	}
+}

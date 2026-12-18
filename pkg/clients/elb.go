@@ -46,6 +46,7 @@ var ErrElbNotFound = errors.New("elb object not found")
 // ElbEIP is an elastic IP.
 type ElbEIP struct {
 	ID      string
+	Name    string
 	Address string
 }
 
@@ -147,14 +148,17 @@ type ElbMemberCreateOpts struct {
 type ElbClient interface {
 	CreateEIP(ctx context.Context, opts ElbEIPCreateOpts) (*ElbEIP, error)
 	GetEIP(ctx context.Context, id string) (*ElbEIP, error)
+	ListEIPs(ctx context.Context) ([]ElbEIP, error)
 	DeleteEIP(ctx context.Context, id string) error
 
 	CreateLoadBalancer(ctx context.Context, opts ElbLoadBalancerCreateOpts) (*ElbLoadBalancer, error)
 	GetLoadBalancer(ctx context.Context, id string) (*ElbLoadBalancer, error)
+	ListLoadBalancers(ctx context.Context) ([]ElbLoadBalancer, error)
 	DeleteLoadBalancer(ctx context.Context, id string) error
 
 	CreateListener(ctx context.Context, opts ElbListenerCreateOpts) (*ElbListener, error)
 	GetListener(ctx context.Context, id string) (*ElbListener, error)
+	ListListeners(ctx context.Context, loadBalancerID string) ([]ElbListener, error)
 	DeleteListener(ctx context.Context, id string) error
 
 	CreatePool(ctx context.Context, opts ElbPoolCreateOpts) (*ElbPool, error)
@@ -256,7 +260,7 @@ func (c *elbClient) CreateEIP(_ context.Context, opts ElbEIPCreateOpts) (*ElbEIP
 	if mc.ObserveRequestIgnoreNotFound(err) != nil {
 		return nil, mapElbErr(err)
 	}
-	return &ElbEIP{ID: res.ID, Address: res.PublicAddress}, nil
+	return &ElbEIP{ID: res.ID, Name: opts.Name, Address: res.PublicAddress}, nil
 }
 
 func (c *elbClient) GetEIP(_ context.Context, id string) (*ElbEIP, error) {
@@ -265,7 +269,20 @@ func (c *elbClient) GetEIP(_ context.Context, id string) (*ElbEIP, error) {
 	if mc.ObserveRequestIgnoreNotFound(err) != nil {
 		return nil, mapElbErr(err)
 	}
-	return &ElbEIP{ID: res.ID, Address: res.PublicAddress}, nil
+	return &ElbEIP{ID: res.ID, Name: res.Name, Address: res.PublicAddress}, nil
+}
+
+func (c *elbClient) ListEIPs(_ context.Context) ([]ElbEIP, error) {
+	mc := metrics.NewMetricPrometheusContext("elb_eip", "list")
+	listed, err := eips.List(c.vpc, eips.ListOpts{})
+	if mc.ObserveRequestIgnoreNotFound(err) != nil {
+		return nil, mapElbErr(err)
+	}
+	out := make([]ElbEIP, 0, len(listed))
+	for _, e := range listed {
+		out = append(out, ElbEIP{ID: e.ID, Name: e.Name, Address: e.PublicAddress})
+	}
+	return out, nil
 }
 
 func (c *elbClient) DeleteEIP(_ context.Context, id string) error {
@@ -313,6 +330,19 @@ func (c *elbClient) GetLoadBalancer(_ context.Context, id string) (*ElbLoadBalan
 	return toElbLoadBalancer(lb), nil
 }
 
+func (c *elbClient) ListLoadBalancers(_ context.Context) ([]ElbLoadBalancer, error) {
+	mc := metrics.NewMetricPrometheusContext("elb_loadbalancer", "list")
+	listed, err := loadbalancers.List(c.elb, loadbalancers.ListOpts{})
+	if mc.ObserveRequestIgnoreNotFound(err) != nil {
+		return nil, mapElbErr(err)
+	}
+	out := make([]ElbLoadBalancer, 0, len(listed))
+	for i := range listed {
+		out = append(out, *toElbLoadBalancer(&listed[i]))
+	}
+	return out, nil
+}
+
 func (c *elbClient) DeleteLoadBalancer(_ context.Context, id string) error {
 	mc := metrics.NewMetricPrometheusContext("elb_loadbalancer", "delete")
 	return mapElbErr(mc.ObserveRequestIgnoreNotFound(loadbalancers.Delete(c.elb, id)))
@@ -354,6 +384,19 @@ func (c *elbClient) GetListener(_ context.Context, id string) (*ElbListener, err
 		return nil, mapElbErr(err)
 	}
 	return toElbListener(l), nil
+}
+
+func (c *elbClient) ListListeners(_ context.Context, loadBalancerID string) ([]ElbListener, error) {
+	mc := metrics.NewMetricPrometheusContext("elb_listener", "list")
+	listed, err := listeners.List(c.elb, listeners.ListOpts{LoadBalancerID: []string{loadBalancerID}})
+	if mc.ObserveRequestIgnoreNotFound(err) != nil {
+		return nil, mapElbErr(err)
+	}
+	out := make([]ElbListener, 0, len(listed))
+	for i := range listed {
+		out = append(out, *toElbListener(&listed[i]))
+	}
+	return out, nil
 }
 
 func (c *elbClient) DeleteListener(_ context.Context, id string) error {
