@@ -108,13 +108,6 @@ func partName(uid string) string {
 	return boundName("capo-" + uid)
 }
 
-func ignoreNotFound(err error) error {
-	if errors.Is(err, clients.ErrElbNotFound) {
-		return nil
-	}
-	return err
-}
-
 // Reconcile creates the missing parts in order EIP, LB, listener, pool, monitor, records each id in
 // openStackCluster.Status via persist, and fills Status.APIServerManagedLoadBalancer.
 // A part created by an earlier pass that crashed before persisting is adopted: the EIP and LB by the
@@ -396,6 +389,26 @@ func (s *Service) reconcileMonitor(ctx context.Context, st *infrav1.APIServerElb
 	return nil
 }
 
+func (s *Service) deleteLogged(what, id string, del func() error) error {
+	err := del()
+	if errors.Is(err, clients.ErrElbNotFound) {
+		s.logger.Info("already gone", "kind", what, "id", id)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("delete %s %s: %w", what, id, err)
+	}
+	s.logger.Info("deleted", "kind", what, "id", id)
+	return nil
+}
+
+func (s *Service) persistThenFail(ctx context.Context, persist StatusPersister, err error) error {
+	if perr := persist(ctx); perr != nil {
+		return errors.Join(err, fmt.Errorf("persist after failed delete: %w", perr))
+	}
+	return err
+}
+
 // Delete removes members, monitor, pool, listener, LB, EIP, acting only on ids recorded in status,
 // and clears each id from status after its delete.
 func (s *Service) Delete(ctx context.Context, openStackCluster *infrav1.OpenStackCluster, persist StatusPersister) error {
@@ -409,8 +422,8 @@ func (s *Service) Delete(ctx context.Context, openStackCluster *infrav1.OpenStac
 			return fmt.Errorf("list members of pool %s: %w", st.PoolID, err)
 		}
 		for _, m := range members {
-			if err := ignoreNotFound(s.client.DeleteMember(ctx, st.PoolID, m.ID)); err != nil {
-				return fmt.Errorf("delete member %s: %w", m.ID, err)
+			if err := s.deleteLogged("member", m.ID, func() error { return s.client.DeleteMember(ctx, st.PoolID, m.ID) }); err != nil {
+				return s.persistThenFail(ctx, persist, err)
 			}
 		}
 	}
@@ -434,8 +447,8 @@ func (s *Service) Delete(ctx context.Context, openStackCluster *infrav1.OpenStac
 		if *step.id == "" {
 			continue
 		}
-		if err := ignoreNotFound(step.del(ctx, *step.id)); err != nil {
-			return fmt.Errorf("delete %s %s: %w", step.what, *step.id, err)
+		if err := s.deleteLogged(step.what, *step.id, func() error { return step.del(ctx, *step.id) }); err != nil {
+			return s.persistThenFail(ctx, persist, err)
 		}
 		*step.id = ""
 		if step.clear != nil {
