@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/gophercloud/utils/v2/openstack/clientconfig"
@@ -192,24 +193,18 @@ func NewElbClient(cloud clientconfig.Cloud, regionName string, caCert []byte) (E
 	if domainName == "" {
 		domainName = ai.DomainName
 	}
+	if err := requireHTTPS(ai.AuthURL); err != nil {
+		return nil, err
+	}
 	provider, err := openstack.NewClient(ai.AuthURL)
 	if err != nil {
 		return nil, fmt.Errorf("create elb provider client: %w", err)
 	}
-	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
-	if cloud.Verify != nil {
-		tlsConfig.InsecureSkipVerify = !*cloud.Verify
+	httpClient, err := elbHTTPClient(cloud, caCert)
+	if err != nil {
+		return nil, err
 	}
-	if caCert != nil {
-		pool := x509.NewCertPool()
-		if pool.AppendCertsFromPEM(caCert) {
-			tlsConfig.RootCAs = pool
-		}
-	}
-	provider.HTTPClient = http.Client{
-		Timeout:   elbHTTPTimeout,
-		Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: tlsConfig},
-	}
+	provider.HTTPClient = httpClient
 	err = openstack.Authenticate(provider, golangsdk.AuthOptions{
 		IdentityEndpoint: ai.AuthURL,
 		Username:         ai.Username,
@@ -232,6 +227,40 @@ func NewElbClient(cloud clientconfig.Cloud, regionName string, caCert []byte) (E
 		return nil, fmt.Errorf("locate the VPC v1 endpoint: %w", err)
 	}
 	return &elbClient{elb: elb, vpc: vpc}, nil
+}
+
+// requireHTTPS refuses to send the clouds.yaml password over a plain-text auth URL.
+func requireHTTPS(authURL string) error {
+	u, err := url.Parse(authURL)
+	if err != nil {
+		return fmt.Errorf("create elb client: parse auth_url: %w", err)
+	}
+	if u.Scheme != "https" {
+		return fmt.Errorf("create elb client: auth_url %q must use https", authURL)
+	}
+	return nil
+}
+
+// elbHTTPClient builds the HTTP client for the ELB and VPC calls with the TLS settings of the clouds.yaml
+// cloud, as the OpenStack provider client does: `verify: false` skips server verification, and the
+// cacert of the cloud secret is the only trust root. Unlike the OpenStack provider client, a cacert
+// that holds no certificate is an error: it must not silently fall back to the host's roots.
+func elbHTTPClient(cloud clientconfig.Cloud, caCert []byte) (http.Client, error) {
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if cloud.Verify != nil {
+		tlsConfig.InsecureSkipVerify = !*cloud.Verify
+	}
+	if caCert != nil {
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(caCert) {
+			return http.Client{}, errors.New("create elb client: the cloud's cacert holds no PEM certificate")
+		}
+		tlsConfig.RootCAs = pool
+	}
+	return http.Client{
+		Timeout:   elbHTTPTimeout,
+		Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: tlsConfig},
+	}, nil
 }
 
 func mapElbErr(err error) error {
