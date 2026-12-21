@@ -49,6 +49,7 @@ YyRIHN8wfdVoOw==
 		{name: "verify unset verifies with host roots"},
 		{name: "verify true verifies", verify: ptr.To(true)},
 		{name: "verify false skips verification", verify: ptr.To(false), wantInsecure: true},
+		{name: "empty cacert counts as unset", caCert: []byte{}},
 		{name: "cacert is the trust root", caCert: []byte(goodCA), wantRootCAs: true},
 		{name: "cacert together with verify false", verify: ptr.To(false), caCert: []byte(goodCA), wantInsecure: true, wantRootCAs: true},
 		{name: "cacert without a certificate is an error, no fallback to host roots", caCert: []byte("not a pem"), wantErr: true},

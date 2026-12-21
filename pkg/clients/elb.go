@@ -242,15 +242,16 @@ func requireHTTPS(authURL string) error {
 }
 
 // elbHTTPClient builds the HTTP client for the ELB and VPC calls with the TLS settings of the clouds.yaml
-// cloud, as the OpenStack provider client does: `verify: false` skips server verification, and the
-// cacert of the cloud secret is the only trust root. Unlike the OpenStack provider client, a cacert
-// that holds no certificate is an error: it must not silently fall back to the host's roots.
+// cloud, as the OpenStack provider client does: `verify: false` skips server verification, and a cacert
+// (the secret's cacert key, else the manager's --ca-certs) replaces the host's roots. The clouds.yaml
+// cacert file field and client certificates are not read, as upstream. Unlike the OpenStack provider
+// client, a cacert with content but no certificate is an error: it must not fall back to the host's roots.
 func elbHTTPClient(cloud clientconfig.Cloud, caCert []byte) (http.Client, error) {
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 	if cloud.Verify != nil {
 		tlsConfig.InsecureSkipVerify = !*cloud.Verify
 	}
-	if caCert != nil {
+	if len(caCert) > 0 {
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM(caCert) {
 			return http.Client{}, errors.New("create elb client: the cloud's cacert holds no PEM certificate")
