@@ -541,6 +541,10 @@ type BlockDeviceVolume struct {
 	// availability zone.
 	// +optional
 	AvailabilityZone *VolumeAvailabilityZone `json:"availabilityZone,omitempty"`
+
+	// Metadata is passed to Cinder as volume metadata when the volume is created.
+	// +optional
+	Metadata map[string]string `json:"metadata,omitempty"`
 }
 
 // VolumeAZSource specifies where to obtain the availability zone for a volume.

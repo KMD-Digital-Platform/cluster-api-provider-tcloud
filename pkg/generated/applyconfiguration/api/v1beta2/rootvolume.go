@@ -55,3 +55,17 @@ func (b *RootVolumeApplyConfiguration) WithAvailabilityZone(value *VolumeAvailab
 	b.BlockDeviceVolumeApplyConfiguration.AvailabilityZone = value
 	return b
 }
+
+// WithMetadata puts the entries into the Metadata field in the declarative configuration
+// and returns the receiver, so that objects can be build by chaining "With" function invocations.
+// If called multiple times, the entries provided by each call will be put on the Metadata field,
+// overwriting an existing map entries in Metadata field with the same key.
+func (b *RootVolumeApplyConfiguration) WithMetadata(entries map[string]string) *RootVolumeApplyConfiguration {
+	if b.BlockDeviceVolumeApplyConfiguration.Metadata == nil && len(entries) > 0 {
+		b.BlockDeviceVolumeApplyConfiguration.Metadata = make(map[string]string, len(entries))
+	}
+	for k, v := range entries {
+		b.BlockDeviceVolumeApplyConfiguration.Metadata[k] = v
+	}
+	return b
+}

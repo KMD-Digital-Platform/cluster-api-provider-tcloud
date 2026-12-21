@@ -16,6 +16,8 @@ Tracking item: AB#168580. Strategy: KMD fork strategy B (`docs/fork-strategy.md`
 
 4. `kmd: ELB v3 API load balancer` (ADR-0302; released as `v0.15.2-kmd.3`): `spec.apiServer.managedLoadBalancer.backend: elbv3` with an `elb` block (v1beta2) creates, adopts and deletes the API server load balancer, its elastic IP, listener, pool and health monitor on T Cloud ELB v3, and keeps the control-plane Machines as pool members. It changes the CRDs (`apiServer.managedLoadBalancer.elb`, status `apiServerElb`), so the CAPI operator must read the fork's component manifests, not upstream's `v0.15.2` ones. Code: `pkg/cloud/services/elbv3`, `pkg/clients/elb.go`, `controllers/elbv3_members.go`. Security, from the review of 2026-12: adoption by the identity marker also needs the part name (the marker format is unchanged and pinned), the manager role has only `get;patch` on `openstackclusters/status`, the ELB client applies `verify` and the cacert of the cloud and requires an https `auth_url`. Known limits: `docs/kmd-elbv3-prototype-notes.md`. Delete logs each step (task 168715).
 
+5. `kmd: volume metadata on block device volumes` (ADR-0316): optional `metadata` on `BlockDeviceVolume` (root and additional volumes, v1beta1 and v1beta2) is passed as Cinder volume metadata on create, for the T Cloud EVS encryption keys `__system__encrypted` and `__system__cmkid`. Branch `kmd/root-volume-metadata`, untagged.
+
 The workflow and this file are fork-local (build/CI) and are never contributed upstream.
 
 ## Tags

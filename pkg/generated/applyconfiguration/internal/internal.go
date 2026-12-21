@@ -622,6 +622,11 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: availabilityZone
       type:
         namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta1.VolumeAvailabilityZone
+    - name: metadata
+      type:
+        map:
+          elementType:
+            scalar: string
     - name: type
       type:
         scalar: string
@@ -1429,6 +1434,11 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: availabilityZone
       type:
         namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta1.VolumeAvailabilityZone
+    - name: metadata
+      type:
+        map:
+          elementType:
+            scalar: string
     - name: sizeGiB
       type:
         scalar: numeric
@@ -1995,6 +2005,11 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: availabilityZone
       type:
         namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.VolumeAvailabilityZone
+    - name: metadata
+      type:
+        map:
+          elementType:
+            scalar: string
     - name: type
       type:
         scalar: string
@@ -2796,6 +2811,11 @@ var schemaYAML = typed.YAMLObject(`types:
     - name: availabilityZone
       type:
         namedType: io.k8s.sigs.cluster-api-provider-openstack.api.v1beta2.VolumeAvailabilityZone
+    - name: metadata
+      type:
+        map:
+          elementType:
+            scalar: string
     - name: sizeGiB
       type:
         scalar: numeric

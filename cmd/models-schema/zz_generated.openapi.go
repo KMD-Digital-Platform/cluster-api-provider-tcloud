@@ -18590,6 +18590,21 @@ func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta1_BlockDeviceVolu
 							Ref:         ref("sigs.k8s.io/cluster-api-provider-openstack/api/v1beta1.VolumeAvailabilityZone"),
 						},
 					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Metadata is passed to Cinder as volume metadata when the volume is created.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"string"},
+										Format: "",
+									},
+								},
+							},
+						},
+					},
 				},
 			},
 		},
@@ -21093,6 +21108,21 @@ func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta1_RootVolume(ref 
 							Ref:         ref("sigs.k8s.io/cluster-api-provider-openstack/api/v1beta1.VolumeAvailabilityZone"),
 						},
 					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Metadata is passed to Cinder as volume metadata when the volume is created.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"string"},
+										Format: "",
+									},
+								},
+							},
+						},
+					},
 				},
 				Required: []string{"sizeGiB"},
 			},
@@ -22644,6 +22674,21 @@ func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_BlockDeviceVolu
 						SchemaProps: spec.SchemaProps{
 							Description: "availabilityZone is the volume availability zone to create the volume in. If not specified, the volume will be created without an explicit availability zone.",
 							Ref:         ref("sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.VolumeAvailabilityZone"),
+						},
+					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Description: "metadata is passed to Cinder as volume metadata when the volume is created, for example the encryption keys __system__encrypted and __system__cmkid.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"string"},
+										Format: "",
+									},
+								},
+							},
 						},
 					},
 				},
@@ -25277,6 +25322,21 @@ func schema_sigsk8sio_cluster_api_provider_openstack_api_v1beta2_RootVolume(ref 
 						SchemaProps: spec.SchemaProps{
 							Description: "availabilityZone is the volume availability zone to create the volume in. If not specified, the volume will be created without an explicit availability zone.",
 							Ref:         ref("sigs.k8s.io/cluster-api-provider-openstack/api/v1beta2.VolumeAvailabilityZone"),
+						},
+					},
+					"metadata": {
+						SchemaProps: spec.SchemaProps{
+							Description: "metadata is passed to Cinder as volume metadata when the volume is created, for example the encryption keys __system__encrypted and __system__cmkid.",
+							Type:        []string{"object"},
+							AdditionalProperties: &spec.SchemaOrBool{
+								Allows: true,
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Type:   []string{"string"},
+										Format: "",
+									},
+								},
+							},
 						},
 					},
 				},
