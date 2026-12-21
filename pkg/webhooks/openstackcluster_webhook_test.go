@@ -1481,6 +1481,24 @@ func TestOpenStackCluster_ValidateUpdate(t *testing.T) {
 			},
 			wantErr: false,
 		},
+		{
+			name:       "Changing spec.apiServer.managedLoadBalancer.backend is not allowed",
+			oldCluster: elbWebhookCluster(infrav1.APIServerLoadBalancerBackendOctavia, "subnet-1"),
+			newCluster: elbWebhookCluster(infrav1.APIServerLoadBalancerBackendELBv3, "subnet-1"),
+			wantErr:    true,
+		},
+		{
+			name:       "Changing spec.apiServer.managedLoadBalancer.elb is not allowed",
+			oldCluster: elbWebhookCluster(infrav1.APIServerLoadBalancerBackendELBv3, "subnet-1"),
+			newCluster: elbWebhookCluster(infrav1.APIServerLoadBalancerBackendELBv3, "subnet-2"),
+			wantErr:    true,
+		},
+		{
+			name:       "Keeping backend and elb unchanged is allowed",
+			oldCluster: elbWebhookCluster(infrav1.APIServerLoadBalancerBackendELBv3, "subnet-1"),
+			newCluster: elbWebhookCluster(infrav1.APIServerLoadBalancerBackendELBv3, "subnet-1"),
+			wantErr:    false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1630,5 +1648,17 @@ func TestOpenStackCluster_ValidateCreate(t *testing.T) {
 			// Nothing emits warnings yet
 			g.Expect(warn).To(BeEmpty())
 		})
+	}
+}
+
+func elbWebhookCluster(backend infrav1.APIServerLoadBalancerBackend, subnet string) *infrav1.OpenStackCluster {
+	return &infrav1.OpenStackCluster{
+		Spec: infrav1.OpenStackClusterSpec{
+			IdentityRef: infrav1.OpenStackIdentityReference{Name: "foobar", CloudName: "foobar"},
+			APIServer: &infrav1.APIServer{ManagedLoadBalancer: &infrav1.APIServerLoadBalancer{
+				Backend: backend,
+				ELB:     &infrav1.APIServerLoadBalancerELB{VIPSubnetCidrID: subnet},
+			}},
+		},
 	}
 }

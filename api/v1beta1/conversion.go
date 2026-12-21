@@ -45,7 +45,26 @@ func (src *OpenStackCluster) ConvertTo(dstRaw ctrlconversion.Hub) error {
 	for i := range dst.Status.Conditions {
 		dst.Status.Conditions[i].ObservedGeneration = src.Generation
 	}
+
+	restored := &infrav1.OpenStackCluster{}
+	ok, err := utilconversion.UnmarshalData(src, restored)
+	if err != nil {
+		return err
+	}
+	if ok {
+		restoreElbSpec(restored.Spec.APIServer, dst.Spec.APIServer)
+		dst.Status.APIServerElb = restored.Status.APIServerElb
+	}
 	return utilconversion.MarshalData(src, dst)
+}
+
+// restoreElbSpec restores the hub-only ELB v3 fields v1beta1 cannot carry.
+func restoreElbSpec(from, to *infrav1.APIServer) {
+	if from == nil || to == nil || from.ManagedLoadBalancer == nil || to.ManagedLoadBalancer == nil {
+		return
+	}
+	to.ManagedLoadBalancer.Backend = from.ManagedLoadBalancer.Backend
+	to.ManagedLoadBalancer.ELB = from.ManagedLoadBalancer.ELB
 }
 
 // ConvertFrom converts from the Hub version (v1beta2) to this version.
@@ -56,8 +75,10 @@ func (dst *OpenStackCluster) ConvertFrom(srcRaw ctrlconversion.Hub) error {
 	if err := Convert_v1beta2_OpenStackCluster_To_v1beta1_OpenStackCluster(src, dst, nil); err != nil {
 		return err
 	}
-	_, err := utilconversion.UnmarshalData(src, dst)
-	return err
+	if _, err := utilconversion.UnmarshalData(src, dst); err != nil {
+		return err
+	}
+	return utilconversion.MarshalData(src, dst)
 }
 
 // ConvertTo converts this OpenStackMachine to the Hub version (v1beta2).
@@ -101,6 +122,7 @@ func (src *OpenStackClusterTemplate) ConvertTo(dstRaw ctrlconversion.Hub) error 
 	}
 	if ok {
 		dst.Spec.Template.ObjectMeta = restored.Spec.Template.ObjectMeta
+		restoreElbSpec(restored.Spec.Template.Spec.APIServer, dst.Spec.Template.Spec.APIServer)
 	}
 
 	// Stash the v1beta1 object on the hub to preserve spoke-only fields
@@ -684,4 +706,8 @@ func Convert_v1beta2_ResolvedPortSpecFields_To_v1beta1_ResolvedPortSpecFields(in
 func Convert_v1beta2_OpenStackClusterTemplateResource_To_v1beta1_OpenStackClusterTemplateResource(in *infrav1.OpenStackClusterTemplateResource, out *OpenStackClusterTemplateResource, s apiconversion.Scope) error {
 	// in.ObjectMeta is dropped here and preserved via the conversion-data annotation instead.
 	return autoConvert_v1beta2_OpenStackClusterTemplateResource_To_v1beta1_OpenStackClusterTemplateResource(in, out, s)
+}
+
+func Convert_v1beta2_APIServerLoadBalancer_To_v1beta1_APIServerLoadBalancer(in *infrav1.APIServerLoadBalancer, out *APIServerLoadBalancer, s apiconversion.Scope) error {
+	return autoConvert_v1beta2_APIServerLoadBalancer_To_v1beta1_APIServerLoadBalancer(in, out, s)
 }

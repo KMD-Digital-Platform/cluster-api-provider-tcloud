@@ -43,6 +43,8 @@ type OpenStackClusterStatusApplyConfiguration struct {
 	Router *RouterApplyConfiguration `json:"router,omitempty"`
 	// apiServerManagedLoadBalancer describes the api server load balancer if one exists
 	APIServerManagedLoadBalancer *LoadBalancerApplyConfiguration `json:"apiServerManagedLoadBalancer,omitempty"`
+	// apiServerElb holds the ids of the ELB v3 parts the fork created, when backend is elbv3.
+	APIServerElb *APIServerElbStatusApplyConfiguration `json:"apiServerElb,omitempty"`
 	// failureDomains represent OpenStack availability zones
 	FailureDomains []corev1beta2.FailureDomain `json:"failureDomains,omitempty"`
 	// controlPlaneSecurityGroup contains the information about the
@@ -115,6 +117,14 @@ func (b *OpenStackClusterStatusApplyConfiguration) WithRouter(value *RouterApply
 // If called multiple times, the APIServerManagedLoadBalancer field is set to the value of the last call.
 func (b *OpenStackClusterStatusApplyConfiguration) WithAPIServerManagedLoadBalancer(value *LoadBalancerApplyConfiguration) *OpenStackClusterStatusApplyConfiguration {
 	b.APIServerManagedLoadBalancer = value
+	return b
+}
+
+// WithAPIServerElb sets the APIServerElb field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the APIServerElb field is set to the value of the last call.
+func (b *OpenStackClusterStatusApplyConfiguration) WithAPIServerElb(value *APIServerElbStatusApplyConfiguration) *OpenStackClusterStatusApplyConfiguration {
+	b.APIServerElb = value
 	return b
 }
 

@@ -52,6 +52,7 @@ type Scope interface {
 	NewImageClient() (clients.ImageClient, error)
 	NewNetworkClient() (clients.NetworkClient, error)
 	NewLbClient() (clients.LbClient, error)
+	NewElbClient() (clients.ElbClient, error)
 	ProjectID() string
 	ExtractToken() (*tokens.Token, error)
 }

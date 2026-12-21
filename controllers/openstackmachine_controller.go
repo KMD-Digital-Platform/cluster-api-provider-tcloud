@@ -67,6 +67,7 @@ type OpenStackMachineReconciler struct {
 
 const (
 	waitForClusterInfrastructureReadyDuration = 15 * time.Second
+	waitForELBMemberRemoval                   = 10 * time.Second
 	waitForInstanceBecomeActiveToReconcile    = 60 * time.Second
 	waitForBuildingInstanceToReconcile        = 10 * time.Second
 	waitingForInstanceCreatedMessage          = "Waiting for instance to be created"
@@ -259,7 +260,39 @@ func (r *OpenStackMachineReconciler) reconcileDelete(ctx context.Context, scope 
 		}
 	}
 
-	if util.IsControlPlaneMachine(machine) {
+	if util.IsControlPlaneMachine(machine) && usesELBv3(openStackCluster) {
+		cluster, err := util.GetClusterFromMetadata(ctx, r.Client, machine.ObjectMeta)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		res, err := syncELBv3Members(ctx, scope, r.Client, cluster, openStackCluster, &currentMachine{
+			name:      machine.Name,
+			ip:        memberIP(openStackMachine),
+			ready:     true,
+			deleting:  true,
+			age:       machineAge(machine),
+			addresses: statusAddresses(openStackMachine),
+		})
+		if err != nil {
+			conditions.Set(openStackMachine, metav1.Condition{
+				Type:    infrav1.APIServerIngressReadyCondition,
+				Status:  metav1.ConditionFalse,
+				Reason:  infrav1.LoadBalancerMemberErrorReason,
+				Message: fmt.Sprintf("Machine could not be removed from load balancer: %v", err),
+			})
+			return ctrl.Result{}, err
+		}
+		if res.MachineBlocked(machine.Name) {
+			conditions.Set(openStackMachine, metav1.Condition{
+				Type:    infrav1.APIServerIngressReadyCondition,
+				Status:  metav1.ConditionFalse,
+				Reason:  infrav1.LoadBalancerMemberErrorReason,
+				Message: "Machine's load balancer member is kept until another control plane member is Ready",
+			})
+			scope.Logger().Info("Holding Machine deletion: its ELB v3 member is the last Ready one")
+			return ctrl.Result{RequeueAfter: waitForELBMemberRemoval}, nil
+		}
+	} else if util.IsControlPlaneMachine(machine) {
 		if err := removeAPIServerEndpoint(scope, openStackCluster, openStackMachine, instanceStatus, clusterResourceName); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -448,7 +481,7 @@ func (r *OpenStackMachineReconciler) reconcileNormal(ctx context.Context, scope 
 	openStackMachine.Status.Addresses = addresses
 
 	if util.IsControlPlaneMachine(machine) {
-		err = r.reconcileAPIServerLoadBalancer(scope, openStackCluster, openStackMachine, instanceStatus, instanceNS, clusterResourceName)
+		err = r.reconcileAPIServerLoadBalancer(ctx, scope, machine, openStackCluster, openStackMachine, instanceStatus, instanceNS, clusterResourceName)
 		if err != nil {
 			return ctrl.Result{}, err
 		}
@@ -811,7 +844,7 @@ func (r *OpenStackMachineReconciler) getOrCreateMachineServer(ctx context.Contex
 	return machineServer, nil
 }
 
-func (r *OpenStackMachineReconciler) reconcileAPIServerLoadBalancer(scope *scope.WithLogger, openStackCluster *infrav1.OpenStackCluster, openStackMachine *infrav1.OpenStackMachine, instanceStatus *compute.InstanceStatus, instanceNS *compute.InstanceNetworkStatus, clusterResourceName string) error {
+func (r *OpenStackMachineReconciler) reconcileAPIServerLoadBalancer(ctx context.Context, scope *scope.WithLogger, machine *clusterv1.Machine, openStackCluster *infrav1.OpenStackCluster, openStackMachine *infrav1.OpenStackMachine, instanceStatus *compute.InstanceStatus, instanceNS *compute.InstanceNetworkStatus, clusterResourceName string) error {
 	scope.Logger().Info("Reconciling APIServerLoadBalancer")
 	computeService, err := compute.NewService(scope)
 	if err != nil {
@@ -823,7 +856,29 @@ func (r *OpenStackMachineReconciler) reconcileAPIServerLoadBalancer(scope *scope
 		return err
 	}
 
-	if openStackCluster.Spec.APIServer.GetManagedLoadBalancer().IsEnabled() {
+	if usesELBv3(openStackCluster) {
+		cluster, err := util.GetClusterFromMetadata(ctx, r.Client, machine.ObjectMeta)
+		if err != nil {
+			return err
+		}
+		recordMemberIP(openStackMachine, instanceNS.IP(openStackCluster.Status.Network.Name))
+		_, err = syncELBv3Members(ctx, scope, r.Client, cluster, openStackCluster, &currentMachine{
+			name:        machine.Name,
+			ip:          memberIP(openStackMachine),
+			ready:       conditions.IsTrue(machine, clusterv1.ReadyCondition),
+			addEligible: true,
+			age:         machineAge(machine),
+		})
+		if err != nil {
+			conditions.Set(openStackMachine, metav1.Condition{
+				Type:    infrav1.APIServerIngressReadyCondition,
+				Status:  metav1.ConditionFalse,
+				Reason:  infrav1.LoadBalancerMemberErrorReason,
+				Message: fmt.Sprintf("Reconciling load balancer member failed: %v", err),
+			})
+			return fmt.Errorf("reconcile ELB v3 member: %w", err)
+		}
+	} else if openStackCluster.Spec.APIServer.GetManagedLoadBalancer().IsEnabled() {
 		err = r.reconcileLoadBalancerMember(scope, openStackCluster, openStackMachine, instanceNS, clusterResourceName)
 		if err != nil {
 			conditions.Set(openStackMachine, metav1.Condition{
