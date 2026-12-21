@@ -430,6 +430,13 @@ spec:
                                                   is 'Name' or default
                                                 rule: '!has(self.from) || self.from
                                                   == ''Name'' ? has(self.name) : !has(self.name)'
+                                            metadata:
+                                              additionalProperties:
+                                                type: string
+                                              description: Metadata is passed to Cinder
+                                                as volume metadata when the volume
+                                                is created.
+                                              type: object
                                             type:
                                               description: |-
                                                 Type is the Cinder volume type of the volume.
@@ -1033,6 +1040,12 @@ spec:
                                         or default
                                       rule: '!has(self.from) || self.from == ''Name''
                                         ? has(self.name) : !has(self.name)'
+                                  metadata:
+                                    additionalProperties:
+                                      type: string
+                                    description: Metadata is passed to Cinder as volume
+                                      metadata when the volume is created.
+                                    type: object
                                   sizeGiB:
                                     description: SizeGiB is the size of the block
                                       device in gibibytes (GiB).
@@ -2788,6 +2801,13 @@ spec:
                                                   is 'Name' or default
                                                 rule: '!has(self.from) || self.from
                                                   == ''Name'' ? has(self.name) : !has(self.name)'
+                                            metadata:
+                                              additionalProperties:
+                                                type: string
+                                              description: |-
+                                                metadata is passed to Cinder as volume metadata when the volume is created,
+                                                for example the encryption keys __system__encrypted and __system__cmkid.
+                                              type: object
                                             type:
                                               description: |-
                                                 type is the Cinder volume type of the volume.
@@ -3438,6 +3458,13 @@ spec:
                                         or default
                                       rule: '!has(self.from) || self.from == ''Name''
                                         ? has(self.name) : !has(self.name)'
+                                  metadata:
+                                    additionalProperties:
+                                      type: string
+                                    description: |-
+                                      metadata is passed to Cinder as volume metadata when the volume is created,
+                                      for example the encryption keys __system__encrypted and __system__cmkid.
+                                    type: object
                                   sizeGiB:
                                     description: sizeGiB is the size of the block
                                       device in gibibytes (GiB).

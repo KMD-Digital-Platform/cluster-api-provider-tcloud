@@ -1594,6 +1594,18 @@ in. If not specified, the volume will be created without an explicit
 availability zone.</p>
 </td>
 </tr>
+<tr>
+<td>
+<code>metadata</code><br/>
+<em>
+map[string]string
+</em>
+</td>
+<td>
+<em>(Optional)</em>
+<p>Metadata is passed to Cinder as volume metadata when the volume is created.</p>
+</td>
+</tr>
 </tbody>
 </table>
 <h3 id="infrastructure.cluster.x-k8s.io/v1beta1.ClusterInitialization">ClusterInitialization

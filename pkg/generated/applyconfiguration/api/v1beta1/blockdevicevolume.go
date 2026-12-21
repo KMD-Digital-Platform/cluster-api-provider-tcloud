@@ -31,6 +31,8 @@ type BlockDeviceVolumeApplyConfiguration struct {
 	// in. If not specified, the volume will be created without an explicit
 	// availability zone.
 	AvailabilityZone *VolumeAvailabilityZoneApplyConfiguration `json:"availabilityZone,omitempty"`
+	// Metadata is passed to Cinder as volume metadata when the volume is created.
+	Metadata map[string]string `json:"metadata,omitempty"`
 }
 
 // BlockDeviceVolumeApplyConfiguration constructs a declarative configuration of the BlockDeviceVolume type for use with
@@ -52,5 +54,19 @@ func (b *BlockDeviceVolumeApplyConfiguration) WithType(value string) *BlockDevic
 // If called multiple times, the AvailabilityZone field is set to the value of the last call.
 func (b *BlockDeviceVolumeApplyConfiguration) WithAvailabilityZone(value *VolumeAvailabilityZoneApplyConfiguration) *BlockDeviceVolumeApplyConfiguration {
 	b.AvailabilityZone = value
+	return b
+}
+
+// WithMetadata puts the entries into the Metadata field in the declarative configuration
+// and returns the receiver, so that objects can be build by chaining "With" function invocations.
+// If called multiple times, the entries provided by each call will be put on the Metadata field,
+// overwriting an existing map entries in Metadata field with the same key.
+func (b *BlockDeviceVolumeApplyConfiguration) WithMetadata(entries map[string]string) *BlockDeviceVolumeApplyConfiguration {
+	if b.Metadata == nil && len(entries) > 0 {
+		b.Metadata = make(map[string]string, len(entries))
+	}
+	for k, v := range entries {
+		b.Metadata[k] = v
+	}
 	return b
 }

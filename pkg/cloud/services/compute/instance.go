@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"strconv"
 	"time"
@@ -261,9 +262,17 @@ func (s *Service) getOrCreateVolumeBuilder(eventObject runtime.Object, instanceS
 		ImageID:          imageID,
 		AvailabilityZone: availabilityZone,
 		VolumeType:       volType,
+		Metadata:         volumeMetadata(blockDeviceSpec.Storage.Volume),
 	}
 
 	return s.getOrCreateVolume(eventObject, createOpts)
+}
+
+func volumeMetadata(volumeOpts *infrav1.BlockDeviceVolume) map[string]string {
+	if volumeOpts == nil || len(volumeOpts.Metadata) == 0 {
+		return nil
+	}
+	return maps.Clone(volumeOpts.Metadata)
 }
 
 func resolveVolumeOpts(instanceSpec *InstanceSpec, volumeOpts *infrav1.BlockDeviceVolume) (az, volType string) {
