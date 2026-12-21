@@ -402,13 +402,14 @@ func (s *Service) reconcileMonitor(ctx context.Context, st *infrav1.APIServerElb
 func (s *Service) deleteLogged(what, id string, del func() error) error {
 	err := del()
 	if errors.Is(err, clients.ErrElbNotFound) {
-		s.logger.Info("already gone", "kind", what, "id", id)
+		s.logger.Info("Already gone", "kind", what, "id", id)
 		return nil
 	}
 	if err != nil {
+		s.logger.Error(err, "Failed to delete", "kind", what, "id", id)
 		return fmt.Errorf("delete %s %s: %w", what, id, err)
 	}
-	s.logger.Info("deleted", "kind", what, "id", id)
+	s.logger.Info("Deleted", "kind", what, "id", id)
 	return nil
 }
 
@@ -428,7 +429,10 @@ func (s *Service) Delete(ctx context.Context, openStackCluster *infrav1.OpenStac
 	}
 	if st.PoolID != "" {
 		members, err := s.client.ListMembers(ctx, st.PoolID)
-		if err != nil && !errors.Is(err, clients.ErrElbNotFound) {
+		if errors.Is(err, clients.ErrElbNotFound) {
+			s.logger.Info("Already gone", "kind", "members", "id", st.PoolID)
+		} else if err != nil {
+			s.logger.Error(err, "Failed to list members", "kind", "members", "id", st.PoolID)
 			return fmt.Errorf("list members of pool %s: %w", st.PoolID, err)
 		}
 		for _, m := range members {

@@ -143,7 +143,7 @@ func TestDeleteLogsEachStepInOrder(t *testing.T) {
 				if !strings.Contains(e.text, want[i]) {
 					t.Errorf("line %d = %q, want it to carry id %q (order members, monitor, pool, listener, load balancer, EIP)", i, e.text, want[i])
 				}
-				if strings.Contains(e.text, "already gone") {
+				if strings.Contains(e.text, "Already gone") {
 					t.Errorf("line %d claims already gone on a successful delete: %q", i, e.text)
 				}
 			}
@@ -175,12 +175,12 @@ func TestDeleteNotFoundIsLoggedAsAlreadyGoneAndContinues(t *testing.T) {
 			}
 			var gone []string
 			for _, e := range *entries {
-				if strings.Contains(e.text, "already gone") {
+				if strings.Contains(e.text, "Already gone") {
 					gone = append(gone, e.text)
 				}
 			}
 			if len(gone) != 1 || !strings.Contains(gone[0], id) {
-				t.Errorf("want exactly one \"already gone\" line carrying %q, got %v", id, gone)
+				t.Errorf("want exactly one \"Already gone\" line carrying %q, got %v", id, gone)
 			}
 			want := []string{"DeleteMember", "DeleteMonitor", "DeletePool", "DeleteListener", "DeleteLoadBalancer", "DeleteEIP"}
 			if got := deleteOps(f); !slices.Equal(got, want) {
@@ -312,5 +312,120 @@ func TestDeleteSkipsEmptyIDsWithoutLogging(t *testing.T) {
 				t.Errorf("got %d log lines for %d deletes (none for skipped steps): %v", len(*entries), len(tt.wantOps), *entries)
 			}
 		})
+	}
+}
+
+func TestDeleteLogMessagesAreCapitalised(t *testing.T) {
+	f, c, _ := seedDeletable(t, 1)
+	f.FailOn["DeleteMonitor"] = fmt.Errorf("%w: gone", clients.ErrElbNotFound)
+	svc, entries := capturingService(f)
+	if err := svc.Delete(context.Background(), c, noopPersist); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if len(*entries) == 0 {
+		t.Fatal("no log lines")
+	}
+	for _, e := range *entries {
+		if first := e.text[:1]; first != strings.ToUpper(first) {
+			t.Errorf("log message %q does not start with a capital letter", e.text)
+		}
+	}
+}
+
+func TestDeleteLogsTheFailedStepInsideDelete(t *testing.T) {
+	boom := errors.New("boom")
+	tests := []struct {
+		name, failOn, kind string
+		id                 func(c *infrav1.OpenStackCluster, f *FakeElbClient) string
+	}{
+		{"member", "DeleteMember", "member", func(c *infrav1.OpenStackCluster, f *FakeElbClient) string {
+			return memberIDs(f, c.Status.APIServerElb.PoolID)[0]
+		}},
+		{"monitor", "DeleteMonitor", "monitor", func(c *infrav1.OpenStackCluster, _ *FakeElbClient) string { return c.Status.APIServerElb.MonitorID }},
+		{"load balancer", "DeleteLoadBalancer", "load balancer", func(c *infrav1.OpenStackCluster, _ *FakeElbClient) string {
+			return c.Status.APIServerManagedLoadBalancer.ID
+		}},
+		{"eip", "DeleteEIP", "eip", func(c *infrav1.OpenStackCluster, _ *FakeElbClient) string { return c.Status.APIServerElb.EIPID }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, c, _ := seedDeletable(t, 1)
+			id := tt.id(c, f)
+			f.FailOn[tt.failOn] = boom
+			svc, entries := capturingService(f)
+			if err := svc.Delete(context.Background(), c, noopPersist); !errors.Is(err, boom) {
+				t.Fatalf("Delete error = %v, want %v", err, boom)
+			}
+			var failed []logEntry
+			for _, e := range *entries {
+				if e.level == -1 {
+					failed = append(failed, e)
+				}
+			}
+			if len(failed) != 1 {
+				t.Fatalf("got %d error log lines, want exactly 1: %v", len(failed), *entries)
+			}
+			for _, want := range []string{"Failed", tt.kind, id, "boom"} {
+				if !strings.Contains(failed[0].text, want) {
+					t.Errorf("error line %q lacks %q", failed[0].text, want)
+				}
+			}
+		})
+	}
+}
+
+func TestDeleteJoinsThePersistErrorWithTheDeleteError(t *testing.T) {
+	boom := errors.New("boom")
+	persistBoom := errors.New("persist boom")
+	tests := []struct {
+		name   string
+		failOn string
+	}{
+		{"member step", "DeleteMember"},
+		{"monitor step", "DeleteMonitor"},
+		{"eip step", "DeleteEIP"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, c, _ := seedDeletable(t, 1)
+			f.FailOn[tt.failOn] = boom
+			svc, _ := capturingService(f)
+			// Persist works after each successful step and fails only once the delete has failed.
+			persist := func(context.Context) error {
+				if len(f.FailOn) == 0 {
+					return persistBoom
+				}
+				return nil
+			}
+			err := svc.Delete(context.Background(), c, persist)
+			if !errors.Is(err, boom) {
+				t.Errorf("error %v does not wrap the delete error", err)
+			}
+			if !errors.Is(err, persistBoom) {
+				t.Errorf("error %v does not wrap the persist error", err)
+			}
+			if !strings.Contains(err.Error(), "persist after failed delete") {
+				t.Errorf("error %q lacks the persist context", err)
+			}
+		})
+	}
+}
+
+func TestDeleteListMembersNotFoundIsLoggedAsAlreadyGone(t *testing.T) {
+	f, c, _ := seedDeletable(t, 1)
+	poolID := c.Status.APIServerElb.PoolID
+	f.FailOn["ListMembers"] = fmt.Errorf("%w: gone", clients.ErrElbNotFound)
+	svc, entries := capturingService(f)
+	if err := svc.Delete(context.Background(), c, noopPersist); err != nil {
+		t.Fatalf("Delete must continue past a not-found member list: %v", err)
+	}
+	var gone []string
+	for _, e := range *entries {
+		if strings.Contains(e.text, "Already gone") && strings.Contains(e.text, "members") {
+			gone = append(gone, e.text)
+		}
+	}
+	if len(gone) != 1 || !strings.Contains(gone[0], poolID) {
+		t.Errorf("want exactly one \"Already gone\" members line carrying pool %q, got %v (all: %v)", poolID, gone, *entries)
 	}
 }
