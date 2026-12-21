@@ -1,0 +1,52 @@
+---
+# KMD fork-local: publishes the CAPI provider manifests of a v0.15.2-kmd.* tag
+# as GitHub release assets. The image they reference is the one
+# kmd-build-docker-image.yml pushes for the same tag. Never contributed upstream.
+name: KMD Release Manifests
+
+on:
+  push:
+    tags:
+    - 'v0.15.2-kmd.*'
+
+permissions: {}
+
+env:
+  REGISTRY: ghcr.io/kmd-digital-platform
+  IMAGE_NAME: cluster-api-provider-tcloud
+
+jobs:
+  release-manifests:
+    if: github.repository_owner == 'KMD-Digital-Platform'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # Create the release and upload its assets
+    steps:
+    - name: Check out code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: go.mod
+    - name: Build release manifests
+      env:
+        RELEASE_TAG: ${{ github.ref_name }}
+      run: make release-manifests REGISTRY="${REGISTRY}" IMAGE_NAME="${IMAGE_NAME}" RELEASE_TAG="${RELEASE_TAG}"
+    - name: Check the image reference
+      env:
+        RELEASE_TAG: ${{ github.ref_name }}
+      run: |
+        grep -qx "        image: ${REGISTRY}/${IMAGE_NAME}:${RELEASE_TAG}" out/infrastructure-components.yaml
+    - name: Publish release assets
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        RELEASE_TAG: ${{ github.ref_name }}
+      run: |
+        if ! gh release view "${RELEASE_TAG}" > /dev/null 2>&1; then
+          gh release create "${RELEASE_TAG}" --title "${RELEASE_TAG}" --generate-notes --verify-tag
+        fi
+        gh release upload "${RELEASE_TAG}" --clobber out/infrastructure-components.yaml out/metadata.yaml
