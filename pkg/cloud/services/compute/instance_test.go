@@ -1179,3 +1179,34 @@ func Test_getOrCreateVolumeBuilder_metadata(t *testing.T) {
 		})
 	}
 }
+
+func Test_volumeMetadata_doesNotAliasSpec(t *testing.T) {
+	g := NewWithT(t)
+	spec := &infrav1.BlockDeviceVolume{Metadata: map[string]string{"__system__encrypted": "1"}}
+
+	got := volumeMetadata(spec)
+	spec.Metadata["__system__cmkid"] = "key-id"
+	g.Expect(got).To(Equal(map[string]string{"__system__encrypted": "1"}))
+
+	got["extra"] = "x"
+	g.Expect(spec.Metadata).To(Equal(map[string]string{"__system__encrypted": "1", "__system__cmkid": "key-id"}))
+}
+
+func Test_getOrCreateVolume_existingWithMetadata(t *testing.T) {
+	g := NewWithT(t)
+	mockCtrl := gomock.NewController(t)
+	defer mockCtrl.Finish()
+	mockScopeFactory := scope.NewMockScopeFactory(mockCtrl, "")
+	volumeClient := mockScopeFactory.VolumeClient
+	volumeClient.EXPECT().ListVolumes(volumes.ListOpts{Name: "inst-root"}).Return([]volumes.Volume{{ID: "vol", Name: "inst-root", Size: 10}}, nil)
+
+	s, err := NewService(scope.NewWithLogger(mockScopeFactory, testr.New(t)))
+	g.Expect(err).NotTo(HaveOccurred())
+	got, err := s.getOrCreateVolume(&infrav1.OpenStackMachine{}, volumes.CreateOpts{
+		Name:     "inst-root",
+		Size:     10,
+		Metadata: map[string]string{"__system__encrypted": "1", "__system__cmkid": "key-id"},
+	})
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(got.ID).To(Equal("vol"))
+}
