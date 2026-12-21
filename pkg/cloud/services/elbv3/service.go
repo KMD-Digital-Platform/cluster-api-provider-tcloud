@@ -97,6 +97,10 @@ func boundName(name string) string { return truncate(name, maxNameLen) }
 
 // marker is the exact description that identifies a part as created for the cluster with this UID;
 // only the cluster name is cut to fit the description limit, the UID is always whole.
+// The format is read back by adoption and was written by 1771cc40 onto live load balancers: keep it
+// byte for byte (TestMarkerFormatIsPinned). A marker is only a claim anyone with ELB write rights in the
+// project can make, so adoption also requires the name the fork gives the part, one single match, and
+// for the load balancer the binding to the cluster's own EIP.
 func marker(clusterResourceName, uid string) string {
 	const format = "cluster %s (uid %s)"
 	room := maxDescriptionLen - len(fmt.Sprintf(format, "", uid))
@@ -234,6 +238,9 @@ func (s *Service) reconcileLB(ctx context.Context, c *infrav1.OpenStackCluster, 
 	if err != nil {
 		return nil, err
 	}
+	if lb != nil && lb.Name != boundName(id.name) {
+		return nil, fmt.Errorf("%w: load balancer %s carries this cluster's identity marker but is named %q, want %q", ErrPartMismatch, lb.ID, lb.Name, boundName(id.name))
+	}
 	switch {
 	case lb != nil:
 		if !slices.Contains(lb.PublicIPIDs, eip.ID) {
@@ -285,6 +292,9 @@ func (s *Service) reconcileListener(ctx context.Context, st *infrav1.APIServerEl
 	if err != nil {
 		return nil, err
 	}
+	if l != nil && l.Name != boundName(id.name) {
+		return nil, fmt.Errorf("%w: listener %s carries this cluster's identity marker but is named %q, want %q", ErrPartMismatch, l.ID, l.Name, boundName(id.name))
+	}
 	if l == nil {
 		l, err = s.client.CreateListener(ctx, clients.ElbListenerCreateOpts{Name: boundName(id.name), Description: id.marker(), LoadBalancerID: lb.ID, ProtocolPort: APIServerPort})
 		if err != nil {
@@ -318,7 +328,7 @@ func (s *Service) reconcilePool(ctx context.Context, st *infrav1.APIServerElbSta
 			return fmt.Errorf("get default pool %s of listener %s: %w", listener.DefaultPoolID, listener.ID, err)
 		}
 		if err == nil {
-			if p.Description != id.marker() {
+			if p.Description != id.marker() || p.Name != boundName(id.name) {
 				return fmt.Errorf("%w: default pool %s of listener %s does not carry this cluster's identity", ErrPartMismatch, p.ID, listener.ID)
 			}
 			pool = p
