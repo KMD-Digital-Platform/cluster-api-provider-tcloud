@@ -1,0 +1,40 @@
+---
+name: go-test
+
+on:
+  push:
+    branches:
+    - v0.15.2-kmd
+  pull_request:
+    branches:
+    - main
+    - v0.15.2-kmd
+    - 'release-*'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Go unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+    - name: Check out code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Set up Go
+      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: go.mod
+    # The upstream unit-test target: gotestsum over ./... with envtest assets.
+    # It covers ./pkg/cloud/services/elbv3/... and ./pkg/webhooks/...; a failing
+    # test fails the job.
+    - name: Run unit tests
+      run: make test
