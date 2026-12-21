@@ -32,15 +32,23 @@ jobs:
     - name: Checkout base branch
       env:
         BASE_REF: ${{ github.event.pull_request.base.ref }}
-      run: git checkout "upstream/${BASE_REF}"
+      run: |
+        # Fork-only base branches (e.g. v0.15.2-kmd) do not exist upstream:
+        # compare against the PR's own base branch in this repository instead.
+        if git rev-parse --verify --quiet "refs/remotes/upstream/${BASE_REF}"; then
+          diff_base="upstream/${BASE_REF}"
+        else
+          diff_base="origin/${BASE_REF}"
+        fi
+        echo "DIFF_BASE=${diff_base}" >> "${GITHUB_ENV}"
+        git checkout "${diff_base}"
 
     - name: Get list of changed Markdown files
       id: changed-files
       env:
-        BASE_REF: ${{ github.event.pull_request.base.ref }}
         HEAD_REF: ${{ github.head_ref }}
       run: |
-        git diff --name-only "upstream/${BASE_REF}...${HEAD_REF}" -- "*.md" > changed-files.txt
+        git diff --name-only "${DIFF_BASE}...${HEAD_REF}" -- "*.md" > changed-files.txt
         cat changed-files.txt
         if [[ -s "changed-files.txt" ]]; then
           echo "Changed md files found"
