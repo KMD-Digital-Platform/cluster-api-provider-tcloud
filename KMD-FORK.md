@@ -3,16 +3,18 @@
 Tracking item: AB#168580. Strategy: KMD fork strategy B (`docs/fork-strategy.md` in ddip-icp-v2).
 
 - **Name:** the repo is `KMD-Digital-Platform/cluster-api-provider-tcloud` (renamed from `cluster-api-provider-openstack`); the Go module path and upstream remote stay `kubernetes-sigs/cluster-api-provider-openstack`.
-- **Scope:** besides the patches below, the fork will later also carry the T Cloud ELB v3 code.
+- **Scope:** the patches below, including the T Cloud ELB v3 API load balancer (patch 4, ADR-0302).
 - **Base:** upstream `v0.15.2` (`2c9f42c4`).
 - **Integration branch:** `v0.15.2-kmd`. `main` is a pristine mirror of `upstream/main` and is never edited.
 - **Image:** `ghcr.io/kmd-digital-platform/cluster-api-provider-tcloud:<tag>` (linux/amd64 only: our clusters are amd64), built by `.github/workflows/kmd-build-docker-image.yml` on tag push; pull requests build without pushing.
 
-## Patches (one commit each, product fixes, upstreamable)
+## Patches (product fixes, upstreamable; 1 to 3 one commit each, 4 a series)
 
 1. `tcloud: fall back to the parent endpoint for version discovery`: T Cloud serves no version document at the project-scoped endpoint (404 or non-300 3xx); retry one path segment up.
 2. `tcloud: treat 404 from the Neutron extension list as trunk unsupported`: T Cloud returns 404 for that call; treat as "no trunk support" rather than failing reconcile.
 3. `tcloud: omit empty imageRef and false config_drive from the server create body`: T Cloud rejects those fields in the create request.
+
+4. `kmd: ELB v3 API load balancer` (ADR-0302; released as `v0.15.2-kmd.3`): `spec.apiServer.managedLoadBalancer.backend: elbv3` with an `elb` block (v1beta2) creates, adopts and deletes the API server load balancer, its elastic IP, listener, pool and health monitor on T Cloud ELB v3, and keeps the control-plane Machines as pool members. It changes the CRDs (`apiServer.managedLoadBalancer.elb`, status `apiServerElb`), so the CAPI operator must read the fork's component manifests, not upstream's `v0.15.2` ones. Code: `pkg/cloud/services/elbv3`, `pkg/clients/elb.go`, `controllers/elbv3_members.go`. Security, from the review of 2026-12: adoption by the identity marker also needs the part name (the marker format is unchanged and pinned), the manager role has only `get;patch` on `openstackclusters/status`, the ELB client applies `verify` and the cacert of the cloud and requires an https `auth_url`. Known limits: `docs/kmd-elbv3-prototype-notes.md`. Delete logs each step (task 168715).
 
 The workflow and this file are fork-local (build/CI) and are never contributed upstream.
 
